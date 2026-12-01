@@ -25,6 +25,7 @@ const stripe = process.env.STRIPE_SECRET_KEY ? Stripe(process.env.STRIPE_SECRET_
 const ORDERS_FILE = path.join(__dirname, 'data', 'orders.json');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json());
 app.use(session({
   secret: process.env.SESSION_SECRET || 'change-me-in-env',
