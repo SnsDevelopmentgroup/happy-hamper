@@ -42,15 +42,16 @@ function updateOrder(id, patch){ const all=readOrders(); const i=all.findIndex(o
 
 // ---------- pricing (server is the source of truth — never trust client totals) ----------
 const PRICES = { '48hr':1.40, '24hr':1.80, 'SameDay':2.50 };
-function priceOrder({ serviceLabel, pounds, detergentCustomerProvided, deliveryCharge, tip }){
+function priceOrder({ serviceLabel, pounds, detergentCustomerProvided, deliveryCharge, tip, addOns }){
   const perLb = PRICES[serviceLabel]; if(!perLb) throw new Error('Unknown service speed');
   const service = +(perLb * pounds).toFixed(2);
   const detergent = detergentCustomerProvided ? 0 : +(0.10 * pounds).toFixed(2);
+  const addOnsCharge = +(0.10 * cleanAddOns(addOns).length * pounds).toFixed(2); // each add-on is $0.10/lb, like detergent
   const delivery = deliveryCharge ? 7 : 0;
-  let subtotal = service + detergent + delivery;
+  let subtotal = service + detergent + addOnsCharge + delivery;
   const minimumApplied = subtotal < 39; if (minimumApplied) subtotal = 39;
   const tipAmt = +(tip||0).toFixed(2);
-  return { serviceSubtotal:service, detergent, delivery, subtotalBeforeTip:subtotal, tip:tipAmt, total:+(subtotal+tipAmt).toFixed(2), minimumApplied };
+  return { serviceSubtotal:service, detergent, addOns:addOnsCharge, delivery, subtotalBeforeTip:subtotal, tip:tipAmt, total:+(subtotal+tipAmt).toFixed(2), minimumApplied };
 }
 const cents = n => Math.round(n*100);
 
@@ -64,14 +65,14 @@ async function sendMail(to, subject, text){
   if(!mailer || !to){ console.log(`[email skipped — SMTP not configured] To: ${to} | ${subject}`); return; }
   await mailer.sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to, subject, text });
 }
-// Add-ons are free product choices (like customer-provided detergent) — no per-item charge.
+// Add-ons are $0.10/lb each (same rate as detergent), priced server-side in priceOrder.
 // Only these names are accepted from the client; anything else is dropped.
 const ADD_ONS = ['Bleach','Oxy Clean','Fabric Softener','Vinegar','Scent Beads','Degreaser','Dryer Sheets'];
 function cleanAddOns(list){ return Array.isArray(list) ? [...new Set(list.filter(a=>ADD_ONS.includes(a)))] : []; }
 function cleanInstructions(v){ return String(v||'').trim().slice(0,1000); }
 
 async function notifyStaffNewOrder(o){
-  const body = `New Happy Hamper order #${o.id}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email}\nAddress: ${o.customer.address}\n\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') : 'None'}\nSpecial instructions: ${o.specialInstructions || '—'}\nDelivery charge: $${o.amounts.delivery.toFixed(2)}\nPre-authorized total: $${o.amounts.total.toFixed(2)}\nPaymentIntent: ${o.paymentIntentId} (authorized, NOT captured)\n\nOpen the staff queue to update status, enter the actual weight, and capture the final charge.`;
+  const body = `New Happy Hamper order #${o.id}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email}\nAddress: ${o.customer.address}\n\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') + ` ($${(o.amounts.addOns||0).toFixed(2)})` : 'None'}\nSpecial instructions: ${o.specialInstructions || '—'}\nDelivery charge: $${o.amounts.delivery.toFixed(2)}\nPre-authorized total: $${o.amounts.total.toFixed(2)}\nPaymentIntent: ${o.paymentIntentId} (authorized, NOT captured)\n\nOpen the staff queue to update status, enter the actual weight, and capture the final charge.`;
   await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🧺 New order #${o.id} — ${o.customer.firstName} ${o.customer.lastName}`, body);
   await sendMail(o.customer.email, `Happy Hamper — order #${o.id} received`, `Hi ${o.customer.firstName}, thanks for ordering with Happy Hamper!\n\nYour order #${o.id} is in our queue and your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet). The final charge will be based on the actual weight when your laundry arrives. We'll email you when it's ready.\n\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') : 'None'}${o.specialInstructions ? `\nYour special instructions: ${o.specialInstructions}` : ''}\n\n— Happy Hamper`);
 }
@@ -151,7 +152,7 @@ app.post('/api/orders/:id/complete', requireStaff, async (req,res)=>{
     if(o.status==='completed') return res.status(400).json({ error:'Order already completed/charged.' });
     const actualPounds = parseFloat(req.body.actualPounds);
     if(!(actualPounds>0)) return res.status(400).json({ error:'Enter the actual weight in lbs.' });
-    const finalAmounts = priceOrder({ serviceLabel:o.serviceLabel, pounds:actualPounds, detergentCustomerProvided:o.detergentCustomerProvided, deliveryCharge:o.deliveryCharge, tip:o.tip });
+    const finalAmounts = priceOrder({ serviceLabel:o.serviceLabel, pounds:actualPounds, detergentCustomerProvided:o.detergentCustomerProvided, deliveryCharge:o.deliveryCharge, tip:o.tip, addOns:o.addOns });
     const finalC = cents(finalAmounts.total), authC = cents(o.authorizedAmount);
 
     let note='';
