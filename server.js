@@ -25,7 +25,7 @@ const stripe = process.env.STRIPE_SECRET_KEY ? Stripe(process.env.STRIPE_SECRET_
 const ORDERS_FILE = path.join(__dirname, 'data', 'orders.json');
 
 const app = express();
-app.set('trust proxy', 1);
+app.set('trust proxy', 1); // Render/Cloudflare terminate HTTPS — without this, express-session withholds the secure session cookie and staff login can never persist
 app.use(express.json());
 app.use(session({
   secret: process.env.SESSION_SECRET || 'change-me-in-env',
@@ -64,10 +64,16 @@ async function sendMail(to, subject, text){
   if(!mailer || !to){ console.log(`[email skipped — SMTP not configured] To: ${to} | ${subject}`); return; }
   await mailer.sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to, subject, text });
 }
+// Add-ons are free product choices (like customer-provided detergent) — no per-item charge.
+// Only these names are accepted from the client; anything else is dropped.
+const ADD_ONS = ['Bleach','Oxy Clean','Fabric Softener','Vinegar','Scent Beads','Degreaser','Dryer Sheets'];
+function cleanAddOns(list){ return Array.isArray(list) ? [...new Set(list.filter(a=>ADD_ONS.includes(a)))] : []; }
+function cleanInstructions(v){ return String(v||'').trim().slice(0,1000); }
+
 async function notifyStaffNewOrder(o){
-  const body = `New Happy Hamper order #${o.id}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email}\nAddress: ${o.customer.address}\n\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nDelivery charge: $${o.amounts.delivery.toFixed(2)}\nPre-authorized total: $${o.amounts.total.toFixed(2)}\nPaymentIntent: ${o.paymentIntentId} (authorized, NOT captured)\n\nOpen the staff queue to update status, enter the actual weight, and capture the final charge.`;
+  const body = `New Happy Hamper order #${o.id}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email}\nAddress: ${o.customer.address}\n\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') : 'None'}\nSpecial instructions: ${o.specialInstructions || '—'}\nDelivery charge: $${o.amounts.delivery.toFixed(2)}\nPre-authorized total: $${o.amounts.total.toFixed(2)}\nPaymentIntent: ${o.paymentIntentId} (authorized, NOT captured)\n\nOpen the staff queue to update status, enter the actual weight, and capture the final charge.`;
   await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🧺 New order #${o.id} — ${o.customer.firstName} ${o.customer.lastName}`, body);
-  await sendMail(o.customer.email, `Happy Hamper — order #${o.id} received`, `Hi ${o.customer.firstName}, thanks for ordering with Happy Hamper!\n\nYour order #${o.id} is in our queue and your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet). The final charge will be based on the actual weight when your laundry arrives. We'll email you when it's ready.\n\n— Happy Hamper`);
+  await sendMail(o.customer.email, `Happy Hamper — order #${o.id} received`, `Hi ${o.customer.firstName}, thanks for ordering with Happy Hamper!\n\nYour order #${o.id} is in our queue and your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet). The final charge will be based on the actual weight when your laundry arrives. We'll email you when it's ready.\n\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') : 'None'}${o.specialInstructions ? `\nYour special instructions: ${o.specialInstructions}` : ''}\n\n— Happy Hamper`);
 }
 
 // ---------- public config (publishable key + contact info only — never secrets) ----------
@@ -104,6 +110,8 @@ app.post('/finalize-order', async (req,res)=>{
     if(pi.status !== 'requires_capture') return res.status(400).json({ error:`Payment not authorized (status: ${pi.status}).` });
     const amounts = priceOrder(order);
     if(pi.amount !== cents(amounts.total)) return res.status(400).json({ error:'Authorized amount does not match the server-calculated total.' });
+    order.addOns = cleanAddOns(order.addOns);
+    order.specialInstructions = cleanInstructions(order.specialInstructions);
     const saved = saveOrder({
       id: Date.now().toString(36).toUpperCase(), createdAt:new Date().toISOString(), status:'queued',
       ...order, amounts, paymentIntentId, authorizedAmount: amounts.total, actualPounds:null, finalAmounts:null
@@ -118,7 +126,8 @@ function requireStaff(req,res,next){ if(req.session?.staff) return next(); retur
 app.get('/admin', (req,res)=> res.sendFile(path.join(__dirname,'public','admin.html')));
 app.post('/api/staff/login', async (req,res)=>{
   const { password } = req.body||{};
-  const hash = process.env.STAFF_PASSWORD_HASH || '';
+  // bcryptjs rejects $2y$ hashes (some generators produce them); $2y$ and $2b$ are the same algorithm
+  const hash = (process.env.STAFF_PASSWORD_HASH || '').replace(/^\$2y\$/, '$2b$');
   if(!hash) return res.status(500).json({ error:'Staff password is not configured (STAFF_PASSWORD_HASH missing in .env).' });
   if(password && await bcrypt.compare(password, hash)){ req.session.staff = true; return res.json({ ok:true }); }
   res.status(401).json({ error:'Wrong password.' });
