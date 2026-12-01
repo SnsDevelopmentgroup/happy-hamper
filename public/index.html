@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Happy Hamper — Wash & Fold, Done For You</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="Happy Hamper wash & fold laundry service. Drop off or get delivery, fresh, folded and ready in as little as same day." />
+<link rel="icon" type="image/png" href="/favicon.png" />
+<link rel="apple-touch-icon" href="/favicon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bowlby+One+SC&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{--blue:#0496FF;--dark:#0b2a4a;--bg:#f6f9fc;--card:#fff;--line:#dde6ee;--muted:#5b6b7a}
+  *{box-sizing:border-box} body{font-family:'Fredoka',system-ui,-apple-system,Segoe UI,Arial,sans-serif;margin:0;background:var(--bg);color:#12212f}
+  h1,h2,h3,.brand-font,button#payBtn{font-family:'Bowlby One SC','Berlin Sans FB Demi','Arial Black',sans-serif;font-weight:400;letter-spacing:.02em}
+  .topbar{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:8px 16px;box-shadow:0 2px 8px rgba(11,42,74,.06)}
+  .topbar img{width:42px;height:42px;border-radius:50%;object-fit:cover}
+  .topbar .brand{font-family:'Bowlby One SC','Berlin Sans FB Demi','Arial Black',sans-serif;font-size:1.05rem;color:var(--dark)}
+  .topbar .spacer{flex:1}.topbar a{color:var(--blue);font-weight:600;text-decoration:none}
+  .hero-logo{width:190px;height:190px;border-radius:50%;object-fit:cover;background:#fff;border:6px solid rgba(255,255,255,.9);box-shadow:0 10px 30px rgba(0,0,0,.25);margin-bottom:14px}
+  .footer-logo{width:76px;height:76px;border-radius:50%;object-fit:cover;background:#fff;border:3px solid rgba(255,255,255,.85);margin-bottom:8px}
+  .wrap{max-width:1020px;margin:0 auto;padding:0 16px 40px}
+  header.hero{background:linear-gradient(135deg,#0496FF,#0b2a4a);color:#fff;padding:44px 20px 36px;text-align:center}
+  header.hero h1{font-size:2.6rem;margin:0 0 6px;letter-spacing:-.02em}
+  header.hero .tag{font-size:1.15rem;opacity:.95;margin:0 auto 14px;max-width:680px;line-height:1.5}
+  header.hero .badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  .badge{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.35);padding:6px 12px;border-radius:999px;font-size:.9rem}
+  h2{margin:28px 0 6px} .muted{color:var(--muted)} .grid{display:grid;gap:14px;grid-template-columns:1fr 380px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .card{border:1px solid var(--line);padding:16px;border-radius:12px;background:var(--card);box-shadow:0 2px 10px rgba(11,42,74,.05)}
+  label{display:block;margin:10px 0 4px;font-weight:600;font-size:.95rem}
+  input[type=number],input[type=text],input[type=email],select{width:100%;padding:10px;border-radius:8px;border:1px solid #cbd6df;font-size:1rem}
+  .row{display:flex;gap:8px}.row>*{flex:1}
+  button{padding:11px 16px;border-radius:9px;border:0;background:var(--blue);color:#fff;font-weight:700;cursor:pointer;font-size:1rem}
+  button:disabled{opacity:.55;cursor:not-allowed}
+  .tips button{background:#eef4fa;color:#0b2a4a;border:1px solid var(--line)}
+  .tips button.active{background:var(--blue);color:#fff}
+  .line{display:flex;justify-content:space-between;margin:7px 0}.danger{color:#b00020;font-weight:700}.success{color:#006400;font-weight:700}
+  footer{margin-top:34px;background:#0b2a4a;color:#fff;border-radius:12px;padding:22px;text-align:center}
+  footer a{color:#9fd8ff}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}@media(max-width:700px){.steps{grid-template-columns:1fr}}
+  .step{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <img src="/logo-web.png" alt="Happy Hamper logo" />
+  <span class="brand">Happy Hamper</span>
+  <span class="spacer"></span>
+  <a href="tel:+13235343409">(323) 534-3409</a>
+</div>
+
+<!-- ============ TOP: ABOUT / HERO ============ -->
+<header class="hero">
+  <img class="hero-logo" src="/logo-web.png" alt="Happy Hamper — smiling laundry basket logo" />
+  <h1>Happy Hamper</h1>
+  <p class="tag"><strong>Laundry day, off your to-do list — for good.</strong><br>
+  Drop off your wash &amp; fold (or let us deliver), and we wash, dry, neatly fold, and have it fresh and ready when you are — in as little as <strong>same day</strong>. No sorting, no folding, no lost Sundays. Just clean clothes, done right, with your choice of detergent.</p>
+  <div class="badges"><span class="badge">48hr · $1.40/lb</span><span class="badge">24hr · $1.80/lb</span><span class="badge">Same day · $2.50/lb</span><span class="badge">$39 minimum</span><span class="badge">Delivery available · $7</span></div>
+</header>
+
+<div class="wrap">
+  <div class="steps">
+    <div class="step"><strong>1. Place your order</strong><p class="muted">Estimate your bags below and pre-authorize your card — you're not charged yet.</p></div>
+    <div class="step"><strong>2. We wash &amp; fold</strong><p class="muted">We weigh your laundry on arrival, wash with your detergent choice, dry and fold it neatly.</p></div>
+    <div class="step"><strong>3. Final charge &amp; ready</strong><p class="muted">We capture the exact amount based on the real weight and email you when it's ready.</p></div>
+  </div>
+
+  <!-- ============ MIDDLE: ORDER FORM (based on your example code) ============ -->
+  <h2>Wash &amp; Fold — Order</h2>
+  <p class="muted">Fast, clean, and ready when you are. Minimum order $39. Your card is only <strong>pre-authorized</strong> today — the final charge happens after we weigh your order.</p>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <label>Service speed</label>
+        <select id="serviceSpeed">
+          <option value="1.40" data-label="48hr">48 hour — $1.40 / lb</option>
+          <option value="1.80" data-label="24hr">24 hour — $1.80 / lb</option>
+          <option value="2.50" data-label="SameDay">Same day — $2.50 / lb</option>
+        </select>
+
+        <label>Number of bags</label>
+        <input type="number" id="bags" min="1" value="1" />
+        <label>Lbs per bag (estimate)</label>
+        <input type="number" id="lbsPerBag" min="1" value="10" />
+
+        <label>Detergent</label>
+        <select id="detergent">
+          <option value="0.10">Tide (+$0.10 / lb)</option>
+          <option value="0.10">Arm &amp; Hammer (+$0.10 / lb)</option>
+          <option value="0.10">Gain (+$0.10 / lb)</option>
+          <option value="0.10">Hypoallergenic (+$0.10 / lb)</option>
+          <option value="0.00" data-customer="1">Customer provided (no charge)</option>
+        </select>
+
+        <label>Pickup type</label>
+        <div class="row">
+          <label style="display:flex;align-items:center;gap:6px;font-weight:400"><input type="radio" name="delivery" value="0" checked/> Drop-off (free)</label>
+          <label style="display:flex;align-items:center;gap:6px;font-weight:400"><input type="radio" name="delivery" value="7" /> Delivery (+$7)</label>
+        </div>
+
+        <label>Tip</label>
+        <div class="tips">
+          <button type="button" class="tipBtn" data-tip="5">$5</button>
+          <button type="button" class="tipBtn" data-tip="10">$10</button>
+          <button type="button" class="tipBtn" data-tip="15">$15</button>
+          <input type="number" id="customTip" placeholder="Custom tip ($)" style="width:140px;display:inline-block;margin-left:8px" min="0" />
+        </div>
+
+        <hr />
+        <label>Customer info</label>
+        <div class="row"><input id="firstName" type="text" placeholder="First name" autocomplete="given-name"/><input id="lastName" type="text" placeholder="Last name" autocomplete="family-name"/></div>
+        <label>Address</label>
+        <input id="address" type="text" placeholder="Street address" autocomplete="street-address"/>
+        <div class="row"><input id="phone" type="text" placeholder="Phone" autocomplete="tel"/><input id="email" type="email" placeholder="Email" autocomplete="email"/></div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <h3 style="margin-top:0">Payment — pre-authorization only</h3>
+        <p class="muted" style="font-size:.9rem">Your card will be pre-authorized for the estimated total. The final charge is captured after your laundry is weighed. You will receive a confirmation email after authorization.</p>
+        <label>Card</label>
+        <div id="card-element" style="padding:12px;border:1px solid #ccc;border-radius:8px"></div>
+        <div id="card-errors" class="danger" role="alert"></div>
+        <div style="margin-top:12px"><button id="payBtn">Authorize &amp; Submit Order</button></div>
+        <div id="status" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h3 style="margin-top:0">Order summary</h3>
+        <div class="line"><div>Weight</div><div id="weightText">0 lb</div></div>
+        <div class="line"><div>Service</div><div id="serviceText">—</div></div>
+        <div class="line"><div>Service subtotal</div><div id="serviceSubtotal">$0.00</div></div>
+        <div class="line"><div>Detergent</div><div id="detergentLine">$0.00</div></div>
+        <div class="line"><div>Delivery</div><div id="deliveryLine">$0.00</div></div>
+        <div class="line"><div>Minimum order (if applied)</div><div id="minApplied" class="muted">—</div></div>
+        <hr />
+        <div class="line"><strong>Subtotal</strong><strong id="subtotalLine">$0.00</strong></div>
+        <div class="line"><div>Tip</div><div id="tipLine">$0.00</div></div>
+        <hr />
+        <div class="line"><strong>Total to pre-authorize</strong><strong id="totalLine">$0.00</strong></div>
+        <p class="muted" style="font-size:.85rem">Minimum order: $39 (service + detergent + delivery). Tip added on top. Final total may change with actual weight.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ BOTTOM: DIRECT CONTACT ============ -->
+  <footer id="contact">
+    <img class="footer-logo" src="/logo-web.png" alt="Happy Hamper logo" />
+    <h3 style="margin:0 0 8px">Contact Happy Hamper directly</h3>
+    <p style="margin:4px 0">Phone: <a id="contactPhone" href="tel:+13235343409">(323) 534-3409</a></p>
+    <p style="margin:4px 0">Email: <a id="contactEmail" href="mailto:Info@HappyHamperLA.com">Info@HappyHamperLA.com</a></p>
+    <p style="margin:4px 0;opacity:.85">HappyHamperLA.com</p>
+    <p style="opacity:.8;font-size:.9rem;margin-top:10px">Questions about an order? Call or email us — we're happy to help.</p>
+    <p style="opacity:.6;font-size:.8rem"><a href="/admin">Staff login</a></p>
+  </footer>
+</div>
+
+<script src="https://js.stripe.com/v3/"></script>
+<script>
+let stripe, card;
+async function initStripe(){
+  const cfg = await (await fetch('/api/config')).json();
+  if(!cfg.stripePublishableKey){ document.getElementById('status').innerHTML='<span class="danger">Payments are not configured yet (missing Stripe publishable key on the server).</span>'; return; }
+  if(cfg.contactPhone){ const a=document.getElementById('contactPhone'); a.textContent=cfg.contactPhone; a.href='tel:'+cfg.contactPhone.replace(/[^+\d]/g,''); }
+  if(cfg.contactEmail){ const a=document.getElementById('contactEmail'); a.textContent=cfg.contactEmail; a.href='mailto:'+cfg.contactEmail; }
+  stripe = Stripe(cfg.stripePublishableKey);
+  card = stripe.elements().create('card',{style:{base:{fontSize:'16px'}}});
+  card.mount('#card-element');
+  card.on('change', e => { document.getElementById('card-errors').textContent = e.error ? e.error.message : ''; });
+}
+initStripe();
+
+const cents = n => Math.round(n*100);
+const fmtCents = c => '$'+(c/100).toFixed(2);
+function getFormState(){
+  const sel=document.getElementById('serviceSpeed');
+  const det=document.getElementById('detergent');
+  let delivery=0; document.querySelectorAll('input[name="delivery"]').forEach(r=>{ if(r.checked) delivery=parseFloat(r.value); });
+  let tip=0; const active=document.querySelector('.tipBtn.active');
+  tip = active ? parseFloat(active.dataset.tip) : (parseFloat(document.getElementById('customTip').value||0)||0);
+  const bags=Math.max(1,parseInt(document.getElementById('bags').value||1));
+  const lbsPerBag=Math.max(1,parseFloat(document.getElementById('lbsPerBag').value||10));
+  return { servicePrice:parseFloat(sel.value), serviceLabel:sel.selectedOptions[0].dataset.label, bags, lbsPerBag, pounds:bags*lbsPerBag,
+    detergentVal:parseFloat(det.value), detergentOption:det.selectedOptions[0].text, detergentCustomerProvided:!!det.selectedOptions[0].dataset.customer,
+    delivery, tip, customer:{ firstName:firstName.value||'', lastName:lastName.value||'', address:address.value||'', phone:phone.value||'', email:email.value||'' } };
+}
+function calculate(){
+  const s=getFormState();
+  const serviceSubtotalC=cents(s.servicePrice*s.pounds);
+  const detergentC=s.detergentCustomerProvided?0:cents(s.detergentVal*s.pounds);
+  const deliveryC=cents(s.delivery);
+  const baseC=serviceSubtotalC+detergentC+deliveryC, minimumC=cents(39);
+  let subtotalBeforeTip=baseC, appliedMinText='—';
+  if(baseC<minimumC){ subtotalBeforeTip=minimumC; appliedMinText=`Applied to reach $39 (was ${fmtCents(baseC)})`; }
+  const tipC=cents(s.tip||0);
+  return { serviceSubtotalC, detergentC, deliveryC, subtotalBeforeTip, tipC, totalC:subtotalBeforeTip+tipC, appliedMinText, s };
+}
+function render(){
+  const r=calculate(), s=r.s;
+  weightText.textContent=`${s.pounds} lb`; serviceText.textContent=`${s.serviceLabel} ($${s.servicePrice.toFixed(2)} / lb)`;
+  serviceSubtotal.textContent=fmtCents(r.serviceSubtotalC);
+  detergentLine.textContent=fmtCents(r.detergentC)+(s.detergentCustomerProvided?' (customer provided)':'');
+  deliveryLine.textContent=fmtCents(r.deliveryC); minApplied.textContent=r.appliedMinText;
+  subtotalLine.textContent=fmtCents(r.subtotalBeforeTip); tipLine.textContent=fmtCents(r.tipC); totalLine.textContent=fmtCents(r.totalC);
+}
+document.querySelectorAll('#serviceSpeed,#bags,#lbsPerBag,#detergent,input[name="delivery"],#customTip').forEach(el=>{ el.addEventListener('input',render); el.addEventListener('change',render); });
+document.querySelectorAll('.tipBtn').forEach(b=>b.addEventListener('click',()=>{ document.querySelectorAll('.tipBtn').forEach(x=>x.classList.remove('active')); b.classList.add('active'); customTip.value=''; render(); }));
+render();
+
+payBtn.addEventListener('click', async ()=>{
+  const status=document.getElementById('status'); status.textContent='Processing...'; payBtn.disabled=true;
+  try{
+    if(!stripe) throw new Error('Payments not configured yet.');
+    const r=calculate(), s=r.s;
+    if(!s.customer.firstName||!s.customer.lastName||!s.customer.address||!s.customer.email){ status.innerHTML='<span class="danger">Please fill in first name, last name, address and email.</span>'; return; }
+    const order={ serviceLabel:s.serviceLabel, servicePricePerLb:s.servicePrice, bags:s.bags, lbsPerBag:s.lbsPerBag, pounds:s.pounds, detergent:s.detergentOption, detergentCustomerProvided:s.detergentCustomerProvided, deliveryCharge:s.delivery, tip:r.tipC/100,
+      amounts:{ serviceSubtotal:r.serviceSubtotalC/100, detergent:r.detergentC/100, delivery:r.deliveryC/100, subtotalBeforeTip:r.subtotalBeforeTip/100, tip:r.tipC/100, total:r.totalC/100 }, customer:s.customer, minimumApplied:r.appliedMinText!=='—' };
+    const piResp=await (await fetch('/create-payment-intent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order})})).json();
+    if(!piResp.clientSecret) throw new Error(piResp.error||'No client secret returned');
+    const confirm=await stripe.confirmCardPayment(piResp.clientSecret,{ payment_method:{ card, billing_details:{ name:`${s.customer.firstName} ${s.customer.lastName}`, email:s.customer.email, address:{line1:s.customer.address} } } });
+    if(confirm.error){ status.innerHTML=`<span class="danger">Payment error: ${confirm.error.message}</span>`; return; }
+    const fin=await (await fetch('/finalize-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order,paymentIntentId:confirm.paymentIntent.id})})).json();
+    if(fin.error){ status.innerHTML=`<span class="danger">${fin.error}</span>`; return; }
+    status.innerHTML=`<span class="success">✅ Order #${fin.orderId} received! Your card was pre-authorized (not charged). We'll email you when it's weighed and ready.</span>`;
+  }catch(e){ status.innerHTML=`<span class="danger">Error: ${e.message}</span>`; }
+  finally{ payBtn.disabled=false; }
+});
+</script>
+</body>
+</html>
