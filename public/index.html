@@ -105,13 +105,13 @@
         <div class="addons">
           <button type="button" id="addOnsToggle" class="addons-toggle"><span id="addOnsSummary">None selected</span><span>▾</span></button>
           <div id="addOnsPanel" class="addons-panel" style="display:none">
-            <label class="addon-item"><input type="checkbox" class="addonChk" value="Bleach"/> Bleach</label>
-            <label class="addon-item"><input type="checkbox" class="addonChk" value="Oxy Clean"/> Oxy Clean</label>
-            <label class="addon-item"><input type="checkbox" class="addonChk" value="Fabric Softener"/> Fabric Softener</label>
-            <label class="addon-item"><input type="checkbox" class="addonChk" value="Vinegar"/> Vinegar</label>
-            <label class="addon-item"><input type="checkbox" class="addonChk" value="Scent Beads"/> Scent Beads</label>
-            <label class="addon-item"><input type="checkbox" class="addonChk" value="Degreaser"/> Degreaser</label>
-            <label class="addon-item"><input type="checkbox" class="addonChk" value="Dryer Sheets"/> Dryer Sheets</label>
+            <label class="addon-item"><input type="checkbox" class="addonChk" value="Bleach"/> Bleach (+$0.10 / lb)</label>
+            <label class="addon-item"><input type="checkbox" class="addonChk" value="Oxy Clean"/> Oxy Clean (+$0.10 / lb)</label>
+            <label class="addon-item"><input type="checkbox" class="addonChk" value="Fabric Softener"/> Fabric Softener (+$0.10 / lb)</label>
+            <label class="addon-item"><input type="checkbox" class="addonChk" value="Vinegar"/> Vinegar (+$0.10 / lb)</label>
+            <label class="addon-item"><input type="checkbox" class="addonChk" value="Scent Beads"/> Scent Beads (+$0.10 / lb)</label>
+            <label class="addon-item"><input type="checkbox" class="addonChk" value="Degreaser"/> Degreaser (+$0.10 / lb)</label>
+            <label class="addon-item"><input type="checkbox" class="addonChk" value="Dryer Sheets"/> Dryer Sheets (+$0.10 / lb)</label>
           </div>
         </div>
         <p class="muted" style="font-size:.85rem;margin:4px 0 0">Tap to open — tick as many as you like, they're all added to your order together.</p>
@@ -138,6 +138,7 @@
         <div class="row"><input id="firstName" type="text" placeholder="First name" autocomplete="given-name"/><input id="lastName" type="text" placeholder="Last name" autocomplete="family-name"/></div>
         <label>Address</label>
         <input id="address" type="text" placeholder="Street address" autocomplete="street-address"/>
+        <div class="row" style="margin-top:8px"><input id="city" type="text" placeholder="City" autocomplete="address-level2"/><input id="state" type="text" placeholder="State" autocomplete="address-level1" style="flex:.55"/><input id="zip" type="text" placeholder="ZIP" autocomplete="postal-code" style="flex:.75"/></div>
         <div class="row"><input id="phone" type="text" placeholder="Phone" autocomplete="tel"/><input id="email" type="email" placeholder="Email" autocomplete="email"/></div>
       </div>
 
@@ -160,6 +161,7 @@
         <div class="line"><div>Service subtotal</div><div id="serviceSubtotal">$0.00</div></div>
         <div class="line"><div>Detergent</div><div id="detergentLine">$0.00</div></div>
         <div class="line"><div>Add-ons</div><div id="addOnsLine">None</div></div>
+        <div class="line"><div>Add-ons charge</div><div id="addOnsCharge">$0.00</div></div>
         <div class="line"><div>Delivery</div><div id="deliveryLine">$0.00</div></div>
         <div class="line"><div>Minimum order (if applied)</div><div id="minApplied" class="muted">—</div></div>
         <hr />
@@ -167,7 +169,7 @@
         <div class="line"><div>Tip</div><div id="tipLine">$0.00</div></div>
         <hr />
         <div class="line"><strong>Total to pre-authorize</strong><strong id="totalLine">$0.00</strong></div>
-        <p class="muted" style="font-size:.85rem">Minimum order: $39 (service + detergent + delivery). Tip added on top. Final total may change with actual weight.</p>
+        <p class="muted" style="font-size:.85rem">Minimum order: $39 (service + detergent + add-ons + delivery). Tip added on top. Final total may change with actual weight.</p>
       </div>
     </div>
   </div>
@@ -214,18 +216,19 @@ function getFormState(){
   return { servicePrice:parseFloat(sel.value), serviceLabel:sel.selectedOptions[0].dataset.label, bags, lbsPerBag, pounds:bags*lbsPerBag,
     detergentVal:parseFloat(det.value), detergentOption:det.selectedOptions[0].text, detergentCustomerProvided:!!det.selectedOptions[0].dataset.customer,
     delivery, tip, addOns:getAddOns(), specialInstructions:document.getElementById('specialInstructions').value.trim(),
-    customer:{ firstName:firstName.value||'', lastName:lastName.value||'', address:address.value||'', phone:phone.value||'', email:email.value||'' } };
+    customer:{ firstName:firstName.value||'', lastName:lastName.value||'', address:address.value||'', city:document.getElementById('city').value||'', state:document.getElementById('state').value||'', zip:document.getElementById('zip').value||'', phone:phone.value||'', email:email.value||'' } };
 }
 function calculate(){
   const s=getFormState();
   const serviceSubtotalC=cents(s.servicePrice*s.pounds);
   const detergentC=s.detergentCustomerProvided?0:cents(s.detergentVal*s.pounds);
+  const addOnsC=cents(0.10 * s.addOns.length * s.pounds); // each add-on is $0.10/lb, like detergent
   const deliveryC=cents(s.delivery);
-  const baseC=serviceSubtotalC+detergentC+deliveryC, minimumC=cents(39);
+  const baseC=serviceSubtotalC+detergentC+addOnsC+deliveryC, minimumC=cents(39);
   let subtotalBeforeTip=baseC, appliedMinText='—';
   if(baseC<minimumC){ subtotalBeforeTip=minimumC; appliedMinText=`Applied to reach $39 (was ${fmtCents(baseC)})`; }
   const tipC=cents(s.tip||0);
-  return { serviceSubtotalC, detergentC, deliveryC, subtotalBeforeTip, tipC, totalC:subtotalBeforeTip+tipC, appliedMinText, s };
+  return { serviceSubtotalC, detergentC, addOnsC, deliveryC, subtotalBeforeTip, tipC, totalC:subtotalBeforeTip+tipC, appliedMinText, s };
 }
 function getAddOns(){ return [...document.querySelectorAll('.addonChk:checked')].map(c=>c.value); }
 function render(){
@@ -233,6 +236,7 @@ function render(){
   const ao=getAddOns();
   addOnsSummary.textContent = ao.length ? ao.join(', ') : 'None selected';
   addOnsLine.textContent = ao.length ? ao.join(', ') : 'None';
+  addOnsCharge.textContent = fmtCents(r.addOnsC);
   weightText.textContent=`${s.pounds} lb`; serviceText.textContent=`${s.serviceLabel} ($${s.servicePrice.toFixed(2)} / lb)`;
   serviceSubtotal.textContent=fmtCents(r.serviceSubtotalC);
   detergentLine.textContent=fmtCents(r.detergentC)+(s.detergentCustomerProvided?' (customer provided)':'');
@@ -254,12 +258,12 @@ payBtn.addEventListener('click', async ()=>{
   try{
     if(!stripe) throw new Error('Payments not configured yet.');
     const r=calculate(), s=r.s;
-    if(!s.customer.firstName||!s.customer.lastName||!s.customer.address||!s.customer.email){ status.innerHTML='<span class="danger">Please fill in first name, last name, address and email.</span>'; return; }
+    if(!s.customer.firstName||!s.customer.lastName||!s.customer.address||!s.customer.city||!s.customer.state||!s.customer.zip||!s.customer.email){ status.innerHTML='<span class="danger">Please fill in first name, last name, street address, city, state, ZIP and email.</span>'; return; }
     const order={ serviceLabel:s.serviceLabel, servicePricePerLb:s.servicePrice, bags:s.bags, lbsPerBag:s.lbsPerBag, pounds:s.pounds, detergent:s.detergentOption, detergentCustomerProvided:s.detergentCustomerProvided, addOns:s.addOns, specialInstructions:s.specialInstructions, deliveryCharge:s.delivery, tip:r.tipC/100,
-      amounts:{ serviceSubtotal:r.serviceSubtotalC/100, detergent:r.detergentC/100, delivery:r.deliveryC/100, subtotalBeforeTip:r.subtotalBeforeTip/100, tip:r.tipC/100, total:r.totalC/100 }, customer:s.customer, minimumApplied:r.appliedMinText!=='—' };
+      amounts:{ serviceSubtotal:r.serviceSubtotalC/100, detergent:r.detergentC/100, addOns:r.addOnsC/100, delivery:r.deliveryC/100, subtotalBeforeTip:r.subtotalBeforeTip/100, tip:r.tipC/100, total:r.totalC/100 }, customer:s.customer, minimumApplied:r.appliedMinText!=='—' };
     const piResp=await (await fetch('/create-payment-intent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order})})).json();
     if(!piResp.clientSecret) throw new Error(piResp.error||'No client secret returned');
-    const confirm=await stripe.confirmCardPayment(piResp.clientSecret,{ payment_method:{ card, billing_details:{ name:`${s.customer.firstName} ${s.customer.lastName}`, email:s.customer.email, address:{line1:s.customer.address} } } });
+    const confirm=await stripe.confirmCardPayment(piResp.clientSecret,{ payment_method:{ card, billing_details:{ name:`${s.customer.firstName} ${s.customer.lastName}`, email:s.customer.email, address:{line1:s.customer.address, city:s.customer.city, state:s.customer.state, postal_code:s.customer.zip, country:'US'} } } });
     if(confirm.error){ status.innerHTML=`<span class="danger">Payment error: ${confirm.error.message}</span>`; return; }
     const fin=await (await fetch('/finalize-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order,paymentIntentId:confirm.paymentIntent.id})})).json();
     if(fin.error){ status.innerHTML=`<span class="danger">${fin.error}</span>`; return; }
