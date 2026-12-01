@@ -27,7 +27,7 @@ async function load(){
   for(const o of orders){
     const d=document.createElement('div'); d.className='card';
     d.innerHTML=`<div><span class="pill">${o.status}</span> <strong>#${o.id}</strong> — ${o.customer.firstName} ${o.customer.lastName} · ${o.customer.phone||''} · ${o.customer.email}</div>
-    <p class="muted">${new Date(o.createdAt).toLocaleString()} · ${o.serviceLabel} · est. ${o.pounds} lb · ${o.detergent} · Pre-authorized: <strong>$${o.amounts.total.toFixed(2)}</strong> (PI: ${o.paymentIntentId})<br>Address: ${o.customer.address}${o.actualPounds?`<br>Actual: ${o.actualPounds} lb — Final: $${o.finalAmounts.total.toFixed(2)}<br>${o.captureNote||''}`:''}</p>
+    <p class="muted">${new Date(o.createdAt).toLocaleString()} · ${o.serviceLabel} · est. ${o.pounds} lb · ${o.detergent} · Pre-authorized: <strong>$${o.amounts.total.toFixed(2)}</strong> (PI: ${o.paymentIntentId})<br>Address: ${o.customer.address}${o.addOns&&o.addOns.length?`<br>Add-ons: <strong>${o.addOns.join(', ')}</strong>`:''}${o.specialInstructions?`<br>📝 Special instructions: <strong>${o.specialInstructions}</strong>`:''}${o.actualPounds?`<br>Actual: ${o.actualPounds} lb — Final: $${o.finalAmounts.total.toFixed(2)}<br>${o.captureNote||''}`:''}</p>
     <label>Status <select data-act="status"><option>queued</option><option>received</option><option>washing</option><option>ready</option></select></label>
     <label>Actual lbs <input type="number" step="0.1" min="0" data-act="lbs" placeholder="Weighed lbs"/></label>
     <button data-act="complete">Weigh &amp; Capture Final Charge</button>
