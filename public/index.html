@@ -51,6 +51,12 @@
   footer{margin-top:34px;background:#0b2a4a;color:#fff;border-radius:12px;padding:22px;text-align:center}
   footer a{color:#9fd8ff}
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}@media(max-width:700px){.steps{grid-template-columns:1fr}}
+  .install-btn{background:#fff;color:#0b2a4a;border:0;padding:12px 22px;border-radius:999px;font-size:1.05rem;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+  .install-help{position:fixed;inset:0;background:rgba(11,42,74,.55);align-items:center;justify-content:center;z-index:100;padding:16px}
+  .install-card{background:#fff;border-radius:14px;max-width:420px;width:100%;padding:20px;position:relative;box-shadow:0 12px 40px rgba(0,0,0,.3);color:#12212f}
+  .install-close{position:absolute;top:8px;right:8px;background:#eef4fa;color:#0b2a4a;border:0;width:34px;height:34px;border-radius:50%;font-weight:700;cursor:pointer;padding:0}
+  .install-step{display:flex;gap:10px;align-items:flex-start;margin:12px 0;text-align:left}
+  .install-num{background:#0496FF;color:#fff;border-radius:50%;width:26px;height:26px;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
   .step{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
 </style>
 </head>
@@ -70,7 +76,25 @@
   <p class="tag"><strong>Laundry day, off your to-do list — for good.</strong><br>
   Drop off your wash &amp; fold (or let us deliver), and we wash, dry, neatly fold, and have it fresh and ready when you are — in as little as <strong>same day</strong>. No sorting, no folding, no lost Sundays. Just clean clothes, done right, with your choice of detergent.</p>
   <div class="badges"><span class="badge">48hr · $1.40/lb</span><span class="badge">24hr · $1.80/lb</span><span class="badge">Same day · $2.50/lb</span><span class="badge">$39 minimum</span><span class="badge">Delivery available · $7</span></div>
+  <div style="margin-top:18px"><button type="button" id="installBtn" class="install-btn" style="display:none">📲 Install the Happy Hamper App</button></div>
 </header>
+
+<div id="installHelp" class="install-help" style="display:none">
+  <div class="install-card">
+    <button type="button" id="installClose" class="install-close" aria-label="Close">✕</button>
+    <h3 style="margin:0 0 6px;font-family:'Bowlby One SC','Arial Black',sans-serif;font-weight:400">Add Happy Hamper to your home screen</h3>
+    <div id="installStepsIOS" style="display:none">
+      <div class="install-step"><span class="install-num">1</span><span>Tap the <strong>Share</strong> button — the square with an arrow pointing up — at the bottom of Safari.</span></div>
+      <div class="install-step"><span class="install-num">2</span><span>Scroll down and tap <strong>“Add to Home Screen”</strong>.</span></div>
+      <div class="install-step"><span class="install-num">3</span><span>Tap <strong>“Add”</strong> — done! Happy Hamper is now on your home screen like an app.</span></div>
+    </div>
+    <div id="installStepsAndroid" style="display:none">
+      <div class="install-step"><span class="install-num">1</span><span>Tap the <strong>⋮ menu</strong> in the top-right of Chrome.</span></div>
+      <div class="install-step"><span class="install-num">2</span><span>Tap <strong>“Install app”</strong> or <strong>“Add to Home screen”</strong>.</span></div>
+      <div class="install-step"><span class="install-num">3</span><span>Tap <strong>“Install”</strong> — done! Happy Hamper is now on your home screen like an app.</span></div>
+    </div>
+  </div>
+</div>
 
 <div class="wrap">
   <div class="steps">
@@ -189,12 +213,40 @@
     <p style="margin:4px 0">Email: <a id="contactEmail" href="mailto:Info@HappyHamperLA.com">Info@HappyHamperLA.com</a></p>
     <p style="margin:4px 0;opacity:.85">HappyHamperLA.com</p>
     <p style="opacity:.8;font-size:.9rem;margin-top:10px">Questions about an order? Call or email us — we're happy to help.</p>
-    <p style="opacity:.8;font-size:.9rem">📱 <strong>Get the Happy Hamper app:</strong> open this site on your phone, then choose “Add to Home Screen” (iPhone: Share button first) — it installs like an app, no app store needed.</p>
+    <p style="opacity:.8;font-size:.9rem">📱 <strong>Get the Happy Hamper app:</strong> tap the “Install the Happy Hamper App” button at the top of this page — it adds Happy Hamper to your home screen like a real app, no app store needed.</p>
     <p style="opacity:.6;font-size:.8rem"><a href="/admin">Staff login</a></p>
   </footer>
 </div>
 
 <script>if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js').catch(()=>{}); }</script>
+<script>
+// One-tap app install.
+// Android/Chrome: the browser offers a real install prompt — the button triggers it directly.
+// iPhone: Apple gives websites no install prompt at all, so the button opens a 3-step visual guide (the most Apple allows).
+let deferredInstallPrompt = null;
+const installBtn = document.getElementById('installBtn');
+const installHelp = document.getElementById('installHelp');
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (installBtn && !isStandalone) installBtn.style.display = 'inline-block';
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstallPrompt = e; if (installBtn && !isStandalone) installBtn.style.display = 'inline-block'; });
+window.addEventListener('appinstalled', () => { if (installBtn) installBtn.style.display = 'none'; if (installHelp) installHelp.style.display = 'none'; });
+if (installBtn) installBtn.addEventListener('click', async () => {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const choice = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    if (choice && choice.outcome === 'accepted') installBtn.style.display = 'none';
+    return;
+  }
+  document.getElementById('installStepsIOS').style.display = isIOS ? 'block' : 'none';
+  document.getElementById('installStepsAndroid').style.display = isIOS ? 'none' : 'block';
+  installHelp.style.display = 'flex';
+});
+const installClose = document.getElementById('installClose');
+if (installClose) installClose.addEventListener('click', () => { installHelp.style.display = 'none'; });
+if (installHelp) installHelp.addEventListener('click', (e) => { if (e.target === installHelp) installHelp.style.display = 'none'; });
+</script>
 <script src="https://js.stripe.com/v3/"></script>
 <script>
 let stripe, card;
