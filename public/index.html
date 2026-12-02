@@ -7,6 +7,12 @@
 <meta name="description" content="Happy Hamper wash & fold laundry service. Drop off or get delivery, fresh, folded and ready in as little as same day." />
 <link rel="icon" type="image/png" href="/favicon.png" />
 <link rel="apple-touch-icon" href="/favicon.png" />
+<link rel="manifest" href="/manifest.json" />
+<meta name="theme-color" content="#0496FF" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Happy Hamper" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Bowlby+One+SC&family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -183,10 +189,12 @@
     <p style="margin:4px 0">Email: <a id="contactEmail" href="mailto:Info@HappyHamperLA.com">Info@HappyHamperLA.com</a></p>
     <p style="margin:4px 0;opacity:.85">HappyHamperLA.com</p>
     <p style="opacity:.8;font-size:.9rem;margin-top:10px">Questions about an order? Call or email us — we're happy to help.</p>
+    <p style="opacity:.8;font-size:.9rem">📱 <strong>Get the Happy Hamper app:</strong> open this site on your phone, then choose “Add to Home Screen” (iPhone: Share button first) — it installs like an app, no app store needed.</p>
     <p style="opacity:.6;font-size:.8rem"><a href="/admin">Staff login</a></p>
   </footer>
 </div>
 
+<script>if('serviceWorker' in navigator){ navigator.serviceWorker.register('/sw.js').catch(()=>{}); }</script>
 <script src="https://js.stripe.com/v3/"></script>
 <script>
 let stripe, card;
