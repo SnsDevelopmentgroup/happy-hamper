@@ -13,6 +13,14 @@
 </div>
 <div id="app" style="display:none">
   <p><button id="refresh">Refresh queue</button> <button id="logout" style="background:#5b6b7a">Log out</button></p>
+  <div class="card">
+    <strong>🚗 Driver routes</strong>
+    <p class="muted" style="margin:6px 0">Builds an ordered route from the addresses in the queue below — stops are sorted nearest-first from your start address, then opened in Google Maps for turn-by-turn driving.</p>
+    <label>Start address (shop / driver start) <input type="text" id="startAddr" placeholder="e.g. 123 Main St, Los Angeles, CA 90012" style="width:min(430px,90%)"/></label>
+    <p style="margin:10px 0 4px"><button id="pickupRouteBtn">🧺 Build Pickup Route</button> <button id="deliveryRouteBtn" style="background:#0b2a4a">🚚 Build Delivery Route</button></p>
+    <p class="muted" style="margin:4px 0">Pickup route = delivery orders still <em>queued/received</em> (laundry to collect). Delivery route = delivery orders marked <em>ready</em> (clean laundry to return).</p>
+    <div id="routePanel"></div>
+  </div>
   <div id="orders"></div>
 </div>
 <script>
@@ -21,7 +29,7 @@ logout.onclick=async()=>{ await fetch('/api/staff/logout',{method:'POST'}); loca
 refresh.onclick=load;
 async function load(){
   const r=await fetch('/api/orders'); if(r.status===401){login.style.display='block';app.style.display='none';return;}
-  const orders=await r.json();
+  const orders=await r.json(); window.__orders=orders;
   ordersEl = document.getElementById('orders');
   ordersEl.innerHTML = orders.length ? '' : '<p class="muted">No orders yet.</p>';
   for(const o of orders){
@@ -39,4 +47,42 @@ async function load(){
     ordersEl.appendChild(d);
   }
 }
+
+// ---------- driver route builder ----------
+// Addresses are geocoded with OpenStreetMap's free Nominatim service (no API key),
+// stops are ordered nearest-neighbor from the start address, and the finished route
+// opens in Google Maps, which handles the actual turn-by-turn navigation.
+function fullAddress(o){ const c=o.customer||{}; return [c.address, c.city, c.state, c.zip].filter(Boolean).join(', '); }
+function haversineKm(a,b){ const R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180; const s=Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(s)); }
+function nearestNeighborOrder(start, stops){ const remaining=[...stops], ordered=[]; let cur=start; while(remaining.length){ let bi=0, bd=Infinity; remaining.forEach((s,i)=>{ const d=haversineKm(cur,s.coords); if(d<bd){bd=d;bi=i;} }); const [next]=remaining.splice(bi,1); ordered.push(next); cur=next.coords; } return ordered; }
+function mapsRouteUrl(origin, orderedAddresses){ const dest=orderedAddresses[orderedAddresses.length-1]; const wps=orderedAddresses.slice(0,-1); let url='https://www.google.com/maps/dir/?api=1&travelmode=driving'; if(origin) url+='&origin='+encodeURIComponent(origin); url+='&destination='+encodeURIComponent(dest); if(wps.length) url+='&waypoints='+encodeURIComponent(wps.join('|')); return url; }
+const __geoCache={};
+async function geocode(addr){ if(__geoCache[addr]) return __geoCache[addr]; try{ const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(addr), { headers:{ 'Accept':'application/json' } }); const j=await r.json(); const hit=j && j[0] ? { lat:parseFloat(j[0].lat), lng:parseFloat(j[0].lon) } : null; __geoCache[addr]=hit; return hit; }catch{ return null; } }
+
+const startAddrInput=document.getElementById('startAddr');
+startAddrInput.value=localStorage.getItem('hh_start_addr')||'';
+startAddrInput.addEventListener('change',()=>localStorage.setItem('hh_start_addr', startAddrInput.value.trim()));
+
+async function buildRoute(kind){
+  const panel=document.getElementById('routePanel');
+  const all=window.__orders||[];
+  const wanted = kind==='pickup' ? ['queued','received'] : ['ready'];
+  const stops=all.filter(o=> wanted.includes(o.status) && (o.deliveryCharge||0)>0 && fullAddress(o));
+  if(!stops.length){ panel.innerHTML=`<p class="muted" style="margin-top:10px">No ${kind==='pickup'?'pickups':'deliveries'} right now — the ${kind} route needs delivery orders in ${kind==='pickup'?'queued/received':'ready'} status with an address. (Drop-off orders don't need a driver visit.)</p>`; return; }
+  panel.innerHTML='<p class="muted" style="margin-top:10px">Locating addresses…</p>';
+  const startText=startAddrInput.value.trim();
+  const startCoords=startText ? await geocode(startText) : null;
+  const located=[], unlocated=[];
+  for(const o of stops){ const coords=await geocode(fullAddress(o)); if(coords) located.push({ order:o, address:fullAddress(o), coords }); else unlocated.push({ order:o, address:fullAddress(o) }); await new Promise(r=>setTimeout(r,250)); }
+  const ordered = located.length ? nearestNeighborOrder(startCoords || located[0].coords, located) : [];
+  const finalStops=[...ordered, ...unlocated];
+  const url=mapsRouteUrl(startText, finalStops.map(s=>s.address));
+  const totalKm = ordered.length>1 ? ordered.reduce((sum,s,i)=> i? sum+haversineKm(ordered[i-1].coords, s.coords): sum, 0) : 0;
+  panel.innerHTML=`<div style="margin-top:10px"><strong>${kind==='pickup'?'🧺 Pickup':'🚚 Delivery'} route — ${finalStops.length} stop(s)</strong>${totalKm?` <span class="muted">· approx. ${totalKm.toFixed(1)} km / ${(totalKm*0.621371).toFixed(1)} mi between stops</span>`:''}
+  <ol style="margin:8px 0">${finalStops.map(s=>`<li style="margin:5px 0"><strong>#${s.order.id}</strong> — ${s.order.customer.firstName} ${s.order.customer.lastName} · ${s.address}${s.order.customer.phone?` · ${s.order.customer.phone}`:''}${s.coords?'':' <span class="muted">(could not pin on map — placed last; Google Maps will find it)</span>'}</li>`).join('')}</ol>
+  <p><a href="${url}" target="_blank" rel="noopener"><button type="button">🗺️ Open route in Google Maps</button></a></p>
+  ${finalStops.length>10?'<p class="muted">Note: with more than 10 stops Google Maps may only load the first part — run the route in two halves if so.</p>':''}</div>`;
+}
+document.getElementById('pickupRouteBtn').onclick=()=>buildRoute('pickup');
+document.getElementById('deliveryRouteBtn').onclick=()=>buildRoute('delivery');
 </script></body></html>
