@@ -68,6 +68,33 @@ async function sendMail(to, subject, text){
   if(!mailer || !to){ console.log(`[email skipped — SMTP not configured] To: ${to} | ${subject}`); return; }
   await mailer.sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to, subject, text });
 }
+
+// ---------- SMS (Twilio) — customer text updates, mirroring the customer emails ----------
+// Dormant until TWILIO_ACCOUNT_SID / TWILIO_AUTH_TOKEN / TWILIO_FROM_NUMBER are set in env.
+// Uses Twilio's REST API directly (no SDK). A failed or unconfigured text NEVER breaks an order.
+function toE164(raw){
+  if(!raw) return null;
+  const s = String(raw).trim();
+  const d = s.replace(/\D/g,'');
+  if (s.startsWith('+') && d.length >= 11 && d.length <= 15) return '+'+d;
+  if (d.length === 10) return '+1'+d;                    // plain US number
+  if (d.length === 11 && d.startsWith('1')) return '+'+d; // US number with leading 1
+  return null;
+}
+async function sendSms(toRaw, body){
+  const to = toE164(toRaw);
+  if(!to){ console.log(`[sms skipped — no usable phone number] ${body.slice(0,60)}…`); return; }
+  const sid = process.env.TWILIO_ACCOUNT_SID, token = process.env.TWILIO_AUTH_TOKEN, from = process.env.TWILIO_FROM_NUMBER;
+  if(!sid || !token || !from){ console.log(`[sms skipped — Twilio not configured] To: ${to} | ${body.slice(0,60)}…`); return; }
+  try{
+    const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+      method:'POST',
+      headers:{ 'Authorization':'Basic '+Buffer.from(`${sid}:${token}`).toString('base64'), 'Content-Type':'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ To: to, From: from, Body: body })
+    });
+    if(!r.ok) console.error('[sms] Twilio error', r.status, (await r.text()).slice(0,300));
+  }catch(e){ console.error('[sms] send failed', e.message); }
+}
 // Add-ons are $0.10/lb each (same rate as detergent), priced server-side in priceOrder.
 // Only these names are accepted from the client; anything else is dropped.
 const ADD_ONS = ['Bleach','Oxy Clean','Fabric Softener','Vinegar','Scent Beads','Degreaser','Dryer Sheets'];
@@ -78,6 +105,7 @@ async function notifyStaffNewOrder(o){
   const body = `New Happy Hamper order #${o.id}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email}\nAddress: ${o.customer.address}${o.customer.city ? `, ${o.customer.city}` : ''}${o.customer.state ? `, ${o.customer.state}` : ''}${o.customer.zip ? ` ${o.customer.zip}` : ''}\n\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') + ` ($${(o.amounts.addOns||0).toFixed(2)})` : 'None'}\nSpecial instructions: ${o.specialInstructions || '—'}\nDelivery charge: $${o.amounts.delivery.toFixed(2)}\nPre-authorized total: $${o.amounts.total.toFixed(2)}\nPaymentIntent: ${o.paymentIntentId} (authorized, NOT captured)\n\nOpen the staff queue to update status, enter the actual weight, and capture the final charge.`;
   await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🧺 New order #${o.id} — ${o.customer.firstName} ${o.customer.lastName}`, body);
   await sendMail(o.customer.email, `Happy Hamper — order #${o.id} received`, `Hi ${o.customer.firstName}, thanks for ordering with Happy Hamper!\n\nYour order #${o.id} is in our queue and your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet). The final charge will be based on the actual weight when your laundry arrives. We'll email you when it's ready.\n\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') : 'None'}${o.specialInstructions ? `\nYour special instructions: ${o.specialInstructions}` : ''}\n\n— Happy Hamper`);
+  await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} received! Your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet) — the final charge is based on the actual weight. We'll text you when it's ready. Questions? (323) 534-3409`);
 }
 
 // ---------- public config (publishable key + contact info only — never secrets) ----------
@@ -206,6 +234,7 @@ app.post('/api/orders/:id/complete', requireStaff, async (req,res)=>{
     }
     const updated = updateOrder(o.id, { status:'completed', actualPounds, finalAmounts, completedAt:new Date().toISOString(), captureNote:note, balanceDue });
     await sendMail(o.customer.email, `Happy Hamper — order #${o.id} ready`, `Hi ${o.customer.firstName}, your laundry is washed, folded and ready!\n\nActual weight: ${actualPounds} lb\nFinal charge: $${finalAmounts.total.toFixed(2)}${balanceDue>0 ? `\nOf that total, $${balanceDue.toFixed(2)} is still outstanding — we'll contact you about it.` : ''}\n\nThanks for using Happy Hamper!`);
+    await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} is ready! Actual weight ${actualPounds} lb — final charge $${finalAmounts.total.toFixed(2)}.${balanceDue>0 ? ` $${balanceDue.toFixed(2)} of that is still outstanding — we'll contact you about it.` : ''} Thanks for using Happy Hamper!`);
     res.json({ ok:true, order:updated, note });
   }catch(e){ console.error(e); res.status(500).json({ error:e.message }); }
 });
