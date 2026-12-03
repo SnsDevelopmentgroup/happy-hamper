@@ -94,8 +94,19 @@ app.post('/create-payment-intent', async (req,res)=>{
     const { order } = req.body||{};
     if(!order?.customer?.email) return res.status(400).json({ error:'Customer email is required.' });
     const amounts = priceOrder(order); // recomputed server-side
+    // Find-or-create a Stripe customer so the card can be saved (with the customer's
+    // consent at checkout) for the final weighed charge — see setup_future_usage below.
+    let customerId = null;
+    const existing = await stripe.customers.list({ email: order.customer.email, limit: 1 });
+    if (existing.data.length) customerId = existing.data[0].id;
+    else {
+      const c = await stripe.customers.create({ email: order.customer.email, name: `${order.customer.firstName||''} ${order.customer.lastName||''}`.trim() || undefined });
+      customerId = c.id;
+    }
     const pi = await stripe.paymentIntents.create({
       amount: cents(amounts.total), currency:'usd', capture_method:'manual', // <-- PRE-AUTHORIZATION
+      customer: customerId,
+      setup_future_usage: 'off_session', // save the card so the final weighed amount can be charged later with no customer step
       receipt_email: order.customer.email,
       description: `Happy Hamper wash & fold — ${order.serviceLabel}, est. ${order.pounds} lb`,
       metadata: { serviceLabel:order.serviceLabel, estimatedPounds:String(order.pounds), customerEmail:order.customer.email }
@@ -119,7 +130,8 @@ app.post('/finalize-order', async (req,res)=>{
     if(order.customer){ for(const k of ['city','state','zip']) order.customer[k] = String(order.customer[k]||'').trim().slice(0,100); }
     const saved = saveOrder({
       id: Date.now().toString(36).toUpperCase(), createdAt:new Date().toISOString(), status:'queued',
-      ...order, amounts, paymentIntentId, authorizedAmount: amounts.total, actualPounds:null, finalAmounts:null
+      ...order, amounts, paymentIntentId, authorizedAmount: amounts.total, actualPounds:null, finalAmounts:null,
+      stripeCustomerId: pi.customer || null, paymentMethodId: pi.payment_method || null // saved card, for charging a weighed total above the hold
     });
     await notifyStaffNewOrder(saved);
     res.json({ ok:true, orderId:saved.id, message:'Order authorized, queued, and staff notified by email.' });
@@ -159,20 +171,41 @@ app.post('/api/orders/:id/complete', requireStaff, async (req,res)=>{
     const finalAmounts = priceOrder({ serviceLabel:o.serviceLabel, pounds:actualPounds, detergentCustomerProvided:o.detergentCustomerProvided, deliveryCharge:o.deliveryCharge, tip:o.tip, addOns:o.addOns });
     const finalC = cents(finalAmounts.total), authC = cents(o.authorizedAmount);
 
-    let note='';
+    let note=''; let balanceDue=0;
     if(finalC <= authC){
       // Normal case: capture the (lower or equal) final amount, the rest of the hold is released automatically
       await stripe.paymentIntents.capture(o.paymentIntentId, { amount_to_capture: finalC });
       note = `Captured $${finalAmounts.total.toFixed(2)} of the $${o.authorizedAmount.toFixed(2)} authorization. The remaining hold was released.`;
     } else {
-      // Final weight cost MORE than authorized: capture the full authorization, flag the difference.
-      // Stripe manual-capture cannot capture above the authorized amount — collect the difference
-      // with a new payment link / card on file charge, do NOT silently overcharge.
+      // Final weight costs MORE than the hold. A manual-capture hold can never capture
+      // above its authorized amount, so: capture the full hold, then charge ONLY the
+      // difference to the card the customer saved at checkout (off-session, no customer
+      // approval step — that is exactly what they consented to on the order form).
       await stripe.paymentIntents.capture(o.paymentIntentId, { amount_to_capture: authC });
-      note = `Captured the full authorized $${o.authorizedAmount.toFixed(2)}. Final total is $${finalAmounts.total.toFixed(2)} — $${(finalAmounts.total-o.authorizedAmount).toFixed(2)} still owed. Send the customer a Stripe payment link for the difference before delivery.`;
+      const diffC = finalC - authC;
+      let diffOk = false, diffNote = '';
+      if (o.paymentMethodId && o.stripeCustomerId) {
+        try {
+          const diffPi = await stripe.paymentIntents.create({
+            amount: diffC, currency:'usd', customer:o.stripeCustomerId, payment_method:o.paymentMethodId,
+            off_session:true, confirm:true,
+            description: `Happy Hamper order #${o.id} — balance for actual weight (${actualPounds} lb)`
+          });
+          diffOk = diffPi.status === 'succeeded';
+          if (!diffOk) diffNote = ` Difference charge returned status "${diffPi.status}".`;
+        } catch (e) { diffNote = ` Difference charge failed: ${e.message}`; }
+      } else {
+        diffNote = ' This order was placed before saved-card charging was enabled, so there is no card on file to charge.';
+      }
+      if (diffOk) {
+        note = `Charged the full $${finalAmounts.total.toFixed(2)}: $${o.authorizedAmount.toFixed(2)} from the pre-authorization + $${(diffC/100).toFixed(2)} charged to the customer's saved card for the actual weight. No customer step was needed.`;
+      } else {
+        balanceDue = +(diffC/100).toFixed(2);
+        note = `Captured the authorized $${o.authorizedAmount.toFixed(2)}, but the remaining $${balanceDue.toFixed(2)} could NOT be auto-charged.${diffNote} Contact the customer to collect it before delivery.`;
+      }
     }
-    const updated = updateOrder(o.id, { status:'completed', actualPounds, finalAmounts, completedAt:new Date().toISOString(), captureNote:note });
-    await sendMail(o.customer.email, `Happy Hamper — order #${o.id} ready`, `Hi ${o.customer.firstName}, your laundry is washed, folded and ready!\n\nActual weight: ${actualPounds} lb\nFinal charge: $${finalAmounts.total.toFixed(2)}\n\nThanks for using Happy Hamper!`);
+    const updated = updateOrder(o.id, { status:'completed', actualPounds, finalAmounts, completedAt:new Date().toISOString(), captureNote:note, balanceDue });
+    await sendMail(o.customer.email, `Happy Hamper — order #${o.id} ready`, `Hi ${o.customer.firstName}, your laundry is washed, folded and ready!\n\nActual weight: ${actualPounds} lb\nFinal charge: $${finalAmounts.total.toFixed(2)}${balanceDue>0 ? `\nOf that total, $${balanceDue.toFixed(2)} is still outstanding — we'll contact you about it.` : ''}\n\nThanks for using Happy Hamper!`);
     res.json({ ok:true, order:updated, note });
   }catch(e){ console.error(e); res.status(500).json({ error:e.message }); }
 });
