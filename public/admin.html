@@ -30,6 +30,12 @@ refresh.onclick=load;
 async function load(){
   const r=await fetch('/api/orders'); if(r.status===401){login.style.display='block';app.style.display='none';return;}
   const orders=await r.json(); window.__orders=orders;
+  // Preserve half-typed "Actual lbs" values and the scroll position across this re-render:
+  // rebuilding the cards used to wipe a typed weight the moment anything refreshed the queue
+  // (a status change, a capture, the Refresh button).
+  const typedLbs={};
+  document.querySelectorAll('#orders [data-lbs-for]').forEach(inp=>{ if(inp.value) typedLbs[inp.getAttribute('data-lbs-for')]=inp.value; });
+  const prevScrollY=window.scrollY||0;
   ordersEl = document.getElementById('orders');
   ordersEl.innerHTML = orders.length ? '' : '<p class="muted">No orders yet.</p>';
   for(const o of orders){
@@ -37,15 +43,17 @@ async function load(){
     d.innerHTML=`<div><span class="pill">${o.status}</span> <strong>#${o.id}</strong> — ${o.customer.firstName} ${o.customer.lastName} · ${o.customer.phone||''} · ${o.customer.email}</div>
     <p class="muted">${new Date(o.createdAt).toLocaleString()} · ${o.serviceLabel} · est. ${o.pounds} lb · ${o.detergent} · Pre-authorized: <strong>$${o.amounts.total.toFixed(2)}</strong> (PI: ${o.paymentIntentId})<br>Address: ${o.customer.address}${o.customer.city?`, ${o.customer.city}`:''}${o.customer.state?`, ${o.customer.state}`:''}${o.customer.zip?` ${o.customer.zip}`:''}${o.addOns&&o.addOns.length?`<br>Add-ons: <strong>${o.addOns.join(', ')}</strong>`:''}${o.specialInstructions?`<br>📝 Special instructions: <strong>${o.specialInstructions}</strong>`:''}${o.actualPounds?`<br>Actual: ${o.actualPounds} lb — Final: $${o.finalAmounts.total.toFixed(2)}<br>${o.captureNote||''}`:''}</p>
     <label>Status <select data-act="status"><option>queued</option><option>received</option><option>washing</option><option>ready</option></select></label>
-    <label>Actual lbs <input type="number" step="0.1" min="0" data-act="lbs" placeholder="Weighed lbs"/></label>
+    <label>Actual lbs <input type="number" step="0.1" min="0" data-act="lbs" data-lbs-for="${o.id}" placeholder="Weighed lbs"/></label>
     <button data-act="complete">Weigh &amp; Capture Final Charge</button>
     <button data-act="cancel" style="background:#b00020">Cancel &amp; Release Hold</button> <span data-act="msg"></span>`;
     d.querySelector('[data-act="status"]').value=o.status;
     d.querySelector('[data-act="status"]').onchange=async e=>{ await fetch(`/api/orders/${o.id}/status`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:e.target.value})}); load(); };
     d.querySelector('[data-act="complete"]').onclick=async()=>{ const lbs=d.querySelector('[data-act="lbs"]').value; const msg=d.querySelector('[data-act="msg"]'); msg.textContent='Capturing...'; const res=await fetch(`/api/orders/${o.id}/complete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({actualPounds:lbs})}); const j=await res.json(); msg.textContent=j.note||j.error||''; if(res.ok) load(); };
     d.querySelector('[data-act="cancel"]').onclick=async()=>{ if(confirm('Cancel this order and release the card hold?')){ await fetch(`/api/orders/${o.id}/cancel`,{method:'POST'}); load(); } };
+    if(typedLbs[o.id]) d.querySelector('[data-act="lbs"]').value=typedLbs[o.id];
     ordersEl.appendChild(d);
   }
+  window.scrollTo(0, prevScrollY);
 }
 
 // ---------- driver route builder ----------
@@ -56,6 +64,9 @@ function fullAddress(o){ const c=o.customer||{}; return [c.address, c.city, c.st
 function haversineKm(a,b){ const R=6371, dLat=(b.lat-a.lat)*Math.PI/180, dLng=(b.lng-a.lng)*Math.PI/180; const s=Math.sin(dLat/2)**2 + Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLng/2)**2; return 2*R*Math.asin(Math.sqrt(s)); }
 function nearestNeighborOrder(start, stops){ const remaining=[...stops], ordered=[]; let cur=start; while(remaining.length){ let bi=0, bd=Infinity; remaining.forEach((s,i)=>{ const d=haversineKm(cur,s.coords); if(d<bd){bd=d;bi=i;} }); const [next]=remaining.splice(bi,1); ordered.push(next); cur=next.coords; } return ordered; }
 function mapsRouteUrl(origin, orderedAddresses){ const dest=orderedAddresses[orderedAddresses.length-1]; const wps=orderedAddresses.slice(0,-1); let url='https://www.google.com/maps/dir/?api=1&travelmode=driving'; if(origin) url+='&origin='+encodeURIComponent(origin); url+='&destination='+encodeURIComponent(dest); if(wps.length) url+='&waypoints='+encodeURIComponent(wps.join('|')); return url; }
+// Google is picky about raw address strings (a "#4B" unit marker, stray commas, or odd spacing
+// can make its lookup fail). Normalize an address before handing it over as a fallback.
+function cleanForMaps(a){ return String(a||'').replace(/#/g,'Apt ').replace(/\s+/g,' ').replace(/,\s*,/g,', ').trim(); }
 const __geoCache={};
 async function geocode(addr){ if(__geoCache[addr]) return __geoCache[addr]; const ctl=new AbortController(); const timer=setTimeout(()=>ctl.abort(),9000); try{ const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(addr), { headers:{ 'Accept':'application/json' }, signal:ctl.signal }); const j=await r.json(); const hit=j && j[0] ? { lat:parseFloat(j[0].lat), lng:parseFloat(j[0].lon) } : null; __geoCache[addr]=hit; return hit; }catch{ return null; } finally{ clearTimeout(timer); } }
 
@@ -82,7 +93,11 @@ async function buildRoute(kind){
   for(const o of stops){ const coords=await geocode(fullAddress(o)); if(coords) located.push({ order:o, address:fullAddress(o), coords }); else unlocated.push({ order:o, address:fullAddress(o) }); await new Promise(r=>setTimeout(r,250)); }
   const ordered = located.length ? nearestNeighborOrder(startCoords || located[0].coords, located) : [];
   const finalStops=[...ordered, ...unlocated];
-  const url=mapsRouteUrl(startText, finalStops.map(s=>s.address));
+  // Route by exact coordinates wherever geocoding pinned the address — a lat/lng pin can't be
+  // misread the way a formatted address string can. Cleaned address string only as fallback.
+  const stopPoint = s => s.coords ? `${s.coords.lat},${s.coords.lng}` : cleanForMaps(s.address);
+  const originPoint = startCoords ? `${startCoords.lat},${startCoords.lng}` : cleanForMaps(startText);
+  const url=mapsRouteUrl(originPoint, finalStops.map(stopPoint));
   const totalKm = ordered.length>1 ? ordered.reduce((sum,s,i)=> i? sum+haversineKm(ordered[i-1].coords, s.coords): sum, 0) : 0;
   panel.innerHTML=`<div style="margin-top:10px"><strong>${kind==='pickup'?'🧺 Pickup':'🚚 Delivery'} route — ${finalStops.length} stop(s)</strong>${totalKm?` <span class="muted">· approx. ${totalKm.toFixed(1)} km / ${(totalKm*0.621371).toFixed(1)} mi between stops</span>`:''}
   <ol style="margin:8px 0">${finalStops.map(s=>`<li style="margin:5px 0"><strong>#${s.order.id}</strong> — ${s.order.customer.firstName} ${s.order.customer.lastName} · ${s.address}${s.order.customer.phone?` · ${s.order.customer.phone}`:''}${s.coords?'':' <span class="muted">(could not pin on map — placed last; Google Maps will find it)</span>'}</li>`).join('')}</ol>
