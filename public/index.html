@@ -191,6 +191,10 @@
         <div class="row" style="margin-top:8px"><input id="city" type="text" placeholder="City" autocomplete="address-level2"/><input id="state" type="text" placeholder="State" autocomplete="address-level1" style="flex:.55"/><input id="zip" type="text" placeholder="ZIP" autocomplete="postal-code" style="flex:.75"/></div>
         <div class="row"><input id="phone" type="text" placeholder="Phone" autocomplete="tel"/><input id="email" type="email" placeholder="Email" autocomplete="email"/></div>
         <p class="muted" style="font-size:.85rem;margin:2px 0 0">We'll text order updates to your phone and email the same details.</p>
+        <label style="display:flex;gap:8px;align-items:flex-start;font-size:.88rem;margin-top:8px;text-align:left">
+          <input id="smsOptIn" type="checkbox" style="margin-top:3px"/>
+          <span><strong>Yes, text me order updates.</strong> By checking this box, I agree to receive order update text messages from Happy Hamper (a brand of S&amp;S Development Group) at the number provided. Message frequency varies (about 2 per order). Message and data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of purchase. See our <a href="/privacy.html" target="_blank">Privacy Policy</a> and <a href="/terms.html" target="_blank">Terms &amp; Conditions</a>.</span>
+        </label>
       </div>
 
       <div class="card" style="margin-top:12px">
@@ -278,6 +282,7 @@ function getFormState(){
   return { servicePrice:parseFloat(sel.value), serviceLabel:sel.selectedOptions[0].dataset.label, bags, lbsPerBag, pounds:bags*lbsPerBag,
     detergentVal:parseFloat(det.value), detergentOption:det.selectedOptions[0].text, detergentCustomerProvided:!!det.selectedOptions[0].dataset.customer,
     delivery, tip, addOns:getAddOns(), specialInstructions:document.getElementById('specialInstructions').value.trim(),
+    smsOptIn:document.getElementById('smsOptIn').checked,
     customer:{ firstName:firstName.value||'', lastName:lastName.value||'', address:address.value||'', city:document.getElementById('city').value||'', state:document.getElementById('state').value||'', zip:document.getElementById('zip').value||'', phone:phone.value||'', email:email.value||'' } };
 }
 function calculate(){
