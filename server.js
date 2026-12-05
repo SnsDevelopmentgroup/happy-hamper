@@ -45,12 +45,15 @@ const PRICES = { '48hr':1.40, '24hr':1.80, 'SameDay':2.50 };
 // TEMPORARY (2026-12-02, at Nicholas's request): minimum order lowered from $39 to $1
 // for order-flow testing only. Restore MIN_ORDER to 39 when he announces testing is over.
 const MIN_ORDER = 1;
+// TEMPORARY (2026-12-04, at Nicholas's request): delivery fee lowered from $7 to $1
+// for testing, same deal — restore DELIVERY_FEE to 7 when he announces testing is over.
+const DELIVERY_FEE = 1;
 function priceOrder({ serviceLabel, pounds, detergentCustomerProvided, deliveryCharge, tip, addOns }){
   const perLb = PRICES[serviceLabel]; if(!perLb) throw new Error('Unknown service speed');
   const service = +(perLb * pounds).toFixed(2);
   const detergent = detergentCustomerProvided ? 0 : +(0.10 * pounds).toFixed(2);
   const addOnsCharge = +(0.10 * cleanAddOns(addOns).length * pounds).toFixed(2); // each add-on is $0.10/lb, like detergent
-  const delivery = deliveryCharge ? 7 : 0;
+  const delivery = deliveryCharge ? DELIVERY_FEE : 0;
   let subtotal = service + detergent + addOnsCharge + delivery;
   const minimumApplied = subtotal < MIN_ORDER; if (minimumApplied) subtotal = MIN_ORDER;
   const tipAmt = +(tip||0).toFixed(2);
