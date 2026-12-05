@@ -42,12 +42,10 @@ function updateOrder(id, patch){ const all=readOrders(); const i=all.findIndex(o
 
 // ---------- pricing (server is the source of truth — never trust client totals) ----------
 const PRICES = { '48hr':1.40, '24hr':1.80, 'SameDay':2.50 };
-// TEMPORARY (2026-12-02, at Nicholas's request): minimum order lowered from $39 to $1
-// for order-flow testing only. Restore MIN_ORDER to 39 when he announces testing is over.
-const MIN_ORDER = 1;
-// TEMPORARY (2026-12-04, at Nicholas's request): delivery fee lowered from $7 to $1
-// for testing, same deal — restore DELIVERY_FEE to 7 when he announces testing is over.
-const DELIVERY_FEE = 1;
+// Minimum order $39 (was temporarily $1 during order-flow testing, 2026-12-02 → 2026-12-05).
+const MIN_ORDER = 39;
+// Delivery fee $7 (was temporarily $1 during testing, 2026-12-04 → 2026-12-05).
+const DELIVERY_FEE = 7;
 function priceOrder({ serviceLabel, pounds, detergentCustomerProvided, deliveryCharge, tip, addOns }){
   const perLb = PRICES[serviceLabel]; if(!perLb) throw new Error('Unknown service speed');
   const service = +(perLb * pounds).toFixed(2);
