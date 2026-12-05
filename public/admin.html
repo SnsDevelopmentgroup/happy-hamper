@@ -82,7 +82,7 @@ async function buildRoute(kind){
   const stops=pool.filter(o=> (o.deliveryCharge||0)>0 && fullAddress(o));
   if(!stops.length){
     const why = pool.length
-      ? `${pool.length} order(s) are ${kind==='pickup'?'queued/received':'marked ready'}, but none of them are delivery orders — they are drop-off orders, so no driver route is needed for them. Only orders where the customer chose delivery (the $1 fee) get a route.`
+      ? `${pool.length} order(s) are ${kind==='pickup'?'queued/received':'marked ready'}, but none of them are delivery orders — they are drop-off orders, so no driver route is needed for them. Only orders where the customer chose delivery (the $7 fee) get a route.`
       : `No orders are ${kind==='pickup'?'in queued/received status':'marked ready'} yet — set an order's status first, then build the route.`;
     panel.innerHTML=`<p style="margin-top:10px;font-weight:600">ℹ️ No ${kind} route to build. ${why}</p>`; return;
   }

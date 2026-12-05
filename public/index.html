@@ -75,7 +75,7 @@
   <h1>Happy Hamper</h1>
   <p class="tag"><strong>Laundry day, off your to-do list — for good.</strong><br>
   Drop off your wash &amp; fold (or let us deliver), and we wash, dry, neatly fold, and have it fresh and ready when you are — in as little as <strong>same day</strong>. No sorting, no folding, no lost Sundays. Just clean clothes, done right, with your choice of detergent.</p>
-  <div class="badges"><span class="badge">48hr · $1.40/lb</span><span class="badge">24hr · $1.80/lb</span><span class="badge">Same day · $2.50/lb</span><span class="badge">$1 minimum</span><span class="badge">Delivery available · $1</span></div>
+  <div class="badges"><span class="badge">48hr · $1.40/lb</span><span class="badge">24hr · $1.80/lb</span><span class="badge">Same day · $2.50/lb</span><span class="badge">$39 minimum</span><span class="badge">Delivery available · $7</span></div>
   <div style="margin-top:18px"><button type="button" id="installBtn" class="install-btn" style="display:none">📲 Install the Happy Hamper App</button></div>
 </header>
 
@@ -152,7 +152,7 @@
         <label>Pickup type</label>
         <div class="row">
           <label style="display:flex;align-items:center;gap:6px;font-weight:400"><input type="radio" name="delivery" value="0" checked/> Drop-off (free)</label>
-          <label style="display:flex;align-items:center;gap:6px;font-weight:400"><input type="radio" name="delivery" value="1" /> Delivery (+$1)</label>
+          <label style="display:flex;align-items:center;gap:6px;font-weight:400"><input type="radio" name="delivery" value="7" /> Delivery (+$7)</label>
         </div>
 
         <label>Tip</label>
@@ -180,7 +180,7 @@
         <div class="line"><div>Tip</div><div id="tipLine">$0.00</div></div>
         <hr />
         <div class="line"><strong>Total to pre-authorize</strong><strong id="totalLine">$0.00</strong></div>
-        <p class="muted" style="font-size:.85rem">Minimum order: $1 (service + detergent + add-ons + delivery). Tip added on top. Final total may change with actual weight.</p>
+        <p class="muted" style="font-size:.85rem">Minimum order: $39 (service + detergent + add-ons + delivery). Tip added on top. Final total may change with actual weight.</p>
       </div>
 
       <div class="card" style="margin-top:12px">
@@ -291,9 +291,9 @@ function calculate(){
   const detergentC=s.detergentCustomerProvided?0:cents(s.detergentVal*s.pounds);
   const addOnsC=cents(0.10 * s.addOns.length * s.pounds); // each add-on is $0.10/lb, like detergent
   const deliveryC=cents(s.delivery);
-  const baseC=serviceSubtotalC+detergentC+addOnsC+deliveryC, minimumC=cents(1) /* TEMPORARY testing minimum — normal is 39 */;
+  const baseC=serviceSubtotalC+detergentC+addOnsC+deliveryC, minimumC=cents(39);
   let subtotalBeforeTip=baseC, appliedMinText='—';
-  if(baseC<minimumC){ subtotalBeforeTip=minimumC; appliedMinText=`Applied to reach $1 (was ${fmtCents(baseC)})`; }
+  if(baseC<minimumC){ subtotalBeforeTip=minimumC; appliedMinText=`Applied to reach $39 (was ${fmtCents(baseC)})`; }
   const tipC=cents(s.tip||0);
   return { serviceSubtotalC, detergentC, addOnsC, deliveryC, subtotalBeforeTip, tipC, totalC:subtotalBeforeTip+tipC, appliedMinText, s };
 }
