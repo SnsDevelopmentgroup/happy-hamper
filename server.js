@@ -108,7 +108,7 @@ async function notifyStaffNewOrder(o){
   const body = `New Happy Hamper order #${o.id}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email}\nAddress: ${o.customer.address}${o.customer.city ? `, ${o.customer.city}` : ''}${o.customer.state ? `, ${o.customer.state}` : ''}${o.customer.zip ? ` ${o.customer.zip}` : ''}\n\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') + ` ($${(o.amounts.addOns||0).toFixed(2)})` : 'None'}\nSpecial instructions: ${o.specialInstructions || '—'}\nDelivery charge: $${o.amounts.delivery.toFixed(2)}\nPre-authorized total: $${o.amounts.total.toFixed(2)}\nPaymentIntent: ${o.paymentIntentId} (authorized, NOT captured)\n\nOpen the staff queue to update status, enter the actual weight, and capture the final charge.`;
   await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🧺 New order #${o.id} — ${o.customer.firstName} ${o.customer.lastName}`, body);
   await sendMail(o.customer.email, `Happy Hamper — order #${o.id} received`, `Hi ${o.customer.firstName}, thanks for ordering with Happy Hamper!\n\nYour order #${o.id} is in our queue and your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet). The final charge will be based on the actual weight when your laundry arrives. We'll email you when it's ready.\n\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') : 'None'}${o.specialInstructions ? `\nYour special instructions: ${o.specialInstructions}` : ''}\n\n— Happy Hamper`);
-  await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} received! Your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet) — the final charge is based on the actual weight. We'll text you when it's ready. Questions? (323) 534-3409. Reply STOP to opt out.`);
+  if(o.smsOptIn) await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} received! Your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet) — the final charge is based on the actual weight. We'll text you when it's ready. Questions? (323) 534-3409. Reply STOP to opt out.`);
 }
 
 // ---------- public config (publishable key + contact info only — never secrets) ----------
@@ -158,6 +158,7 @@ app.post('/finalize-order', async (req,res)=>{
     if(pi.amount !== cents(amounts.total)) return res.status(400).json({ error:'Authorized amount does not match the server-calculated total.' });
     order.addOns = cleanAddOns(order.addOns);
     order.specialInstructions = cleanInstructions(order.specialInstructions);
+    order.smsOptIn = order.smsOptIn === true; // texts go only to customers who checked the SMS consent box
     if(order.customer){ for(const k of ['city','state','zip']) order.customer[k] = String(order.customer[k]||'').trim().slice(0,100); }
     const saved = saveOrder({
       id: Date.now().toString(36).toUpperCase(), createdAt:new Date().toISOString(), status:'queued',
@@ -237,7 +238,7 @@ app.post('/api/orders/:id/complete', requireStaff, async (req,res)=>{
     }
     const updated = updateOrder(o.id, { status:'completed', actualPounds, finalAmounts, completedAt:new Date().toISOString(), captureNote:note, balanceDue });
     await sendMail(o.customer.email, `Happy Hamper — order #${o.id} ready`, `Hi ${o.customer.firstName}, your laundry is washed, folded and ready!\n\nActual weight: ${actualPounds} lb\nFinal charge: $${finalAmounts.total.toFixed(2)}${balanceDue>0 ? `\nOf that total, $${balanceDue.toFixed(2)} is still outstanding — we'll contact you about it.` : ''}\n\nThanks for using Happy Hamper!`);
-    await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} is ready! Actual weight ${actualPounds} lb — final charge $${finalAmounts.total.toFixed(2)}.${balanceDue>0 ? ` $${balanceDue.toFixed(2)} of that is still outstanding — we'll contact you about it.` : ''} Thanks for using Happy Hamper! Reply STOP to opt out.`);
+    if(o.smsOptIn) await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} is ready! Actual weight ${actualPounds} lb — final charge $${finalAmounts.total.toFixed(2)}.${balanceDue>0 ? ` $${balanceDue.toFixed(2)} of that is still outstanding — we'll contact you about it.` : ''} Thanks for using Happy Hamper! Reply STOP to opt out.`);
     res.json({ ok:true, order:updated, note });
   }catch(e){ console.error(e); res.status(500).json({ error:e.message }); }
 });
