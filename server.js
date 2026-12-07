@@ -5,7 +5,7 @@
  * - GET  /admin                  : password-protected staff page (session login)
  * - GET  /api/orders             : staff only — the order queue
  * - POST /api/orders/:id/complete: staff only — enter ACTUAL weight, recalculate, CAPTURE the final amount
- * - POST /api/orders/:id/cancel  : staff only — cancel the authorization / order
+ * - POST /api/orders/:id/cancel  : staff only — cancel with a reason (Rejected / Missed / Customer Request), release the card hold, email staff + customer
  * - POST /api/orders/:id/status  : staff only — queued -> washing -> ready -> completed
  *
  * Orders are stored in data/orders.json (simple, zero-setup). For higher volume,
@@ -241,12 +241,33 @@ app.post('/api/orders/:id/complete', requireStaff, async (req,res)=>{
   }catch(e){ console.error(e); res.status(500).json({ error:e.message }); }
 });
 
+// Cancel reasons staff pick in /admin (single-select checkboxes on the order card)
+const CANCEL_REASONS = ['Rejected','Missed','Customer Request'];
+const CANCEL_REASON_NOTES = {
+  'Rejected': 'the laundry was too soiled to wash',
+  'Missed': 'the pickup was not available at the pickup site',
+  'Customer Request': 'you asked us to cancel'
+};
+
 app.post('/api/orders/:id/cancel', requireStaff, async (req,res)=>{
   try{
     const o = readOrders().find(x=>x.id===req.params.id); if(!o) return res.status(404).json({ error:'Order not found.' });
-    if(stripe && o.paymentIntentId){ try{ await stripe.paymentIntents.cancel(o.paymentIntentId); }catch(e){ /* already captured/cancelled */ } }
-    res.json(updateOrder(o.id,{ status:'cancelled' }));
-  }catch(e){ res.status(500).json({ error:e.message }); }
+    if(o.status==='cancelled') return res.status(400).json({ error:'Order is already cancelled.' });
+    if(o.status==='completed') return res.status(400).json({ error:'Order is already completed and charged — it cannot be cancelled.' });
+    const reason = req.body?.reason;
+    if(!CANCEL_REASONS.includes(reason)) return res.status(400).json({ error:'Pick a cancellation reason: Rejected, Missed, or Customer Request.' });
+    let holdReleased = false;
+    if(stripe && o.paymentIntentId){
+      try{ const pi = await stripe.paymentIntents.cancel(o.paymentIntentId); holdReleased = pi.status === 'canceled'; }
+      catch(e){ /* already captured/cancelled — the status checks above should have caught it */ }
+    }
+    const updated = updateOrder(o.id,{ status:'cancelled', cancelReason:reason, cancelledAt:new Date().toISOString() });
+    const why = CANCEL_REASON_NOTES[reason];
+    await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🚫 Order #${o.id} cancelled — ${reason}`, `Order #${o.id} (${o.customer.firstName} ${o.customer.lastName}, ${o.serviceLabel}, est. ${o.pounds} lb, pre-authorized $${o.amounts.total.toFixed(2)}) was cancelled.\nReason: ${reason}\nCard hold: ${holdReleased ? 'released — customer was NOT charged.' : 'could not be confirmed released from here — check Stripe if the hold was already captured.'}`);
+    await sendMail(o.customer.email, `Happy Hamper — order #${o.id} cancelled`, `Hi ${o.customer.firstName}, your Happy Hamper order #${o.id} has been cancelled because ${why}.\n\n${holdReleased ? 'Your card was only pre-authorized, so the hold has been released and you were not charged.' : 'If your card was pre-authorized, the hold will be released and you will not be charged.'}\n\nQuestions? Call (323) 534-3409.\n\n— Happy Hamper`);
+    if(o.smsOptIn) await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} was cancelled (${reason}). ${holdReleased ? 'Your card hold was released — you were not charged.' : 'Your card hold will be released — you will not be charged.'} Questions? (323) 534-3409. Reply STOP to opt out.`);
+    res.json({ ok:true, order:updated, holdReleased });
+  }catch(e){ console.error(e); res.status(500).json({ error:e.message }); }
 });
 
 app.listen(PORT, ()=> console.log(`Happy Hamper running on http://localhost:${PORT}  |  Staff: http://localhost:${PORT}/admin`));
