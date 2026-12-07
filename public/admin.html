@@ -35,6 +35,9 @@ async function load(){
   // (a status change, a capture, the Refresh button).
   const typedLbs={};
   document.querySelectorAll('#orders [data-lbs-for]').forEach(inp=>{ if(inp.value) typedLbs[inp.getAttribute('data-lbs-for')]=inp.value; });
+  // Same idea for a picked cancel reason — don't lose the selection on a re-render.
+  const pickedReasons={};
+  document.querySelectorAll('#orders [data-reason-for]').forEach(cb=>{ if(cb.checked) pickedReasons[cb.getAttribute('data-reason-for')]=cb.value; });
   const prevScrollY=window.scrollY||0;
   ordersEl = document.getElementById('orders');
   ordersEl.innerHTML = orders.length ? '' : '<p class="muted">No orders yet.</p>';
@@ -42,15 +45,30 @@ async function load(){
     const d=document.createElement('div'); d.className='card';
     d.innerHTML=`<div><span class="pill">${o.status}</span> <strong>#${o.id}</strong> — ${o.customer.firstName} ${o.customer.lastName} · ${o.customer.phone||''} · ${o.customer.email}</div>
     <p class="muted">${new Date(o.createdAt).toLocaleString()} · ${o.serviceLabel} · est. ${o.pounds} lb · ${o.detergent} · Pre-authorized: <strong>$${o.amounts.total.toFixed(2)}</strong> (PI: ${o.paymentIntentId})<br>Address: ${o.customer.address}${o.customer.city?`, ${o.customer.city}`:''}${o.customer.state?`, ${o.customer.state}`:''}${o.customer.zip?` ${o.customer.zip}`:''}${o.addOns&&o.addOns.length?`<br>Add-ons: <strong>${o.addOns.join(', ')}</strong>`:''}${o.specialInstructions?`<br>📝 Special instructions: <strong>${o.specialInstructions}</strong>`:''}${o.actualPounds?`<br>Actual: ${o.actualPounds} lb — Final: $${o.finalAmounts.total.toFixed(2)}<br>${o.captureNote||''}`:''}</p>
-    <label>Status <select data-act="status"><option>queued</option><option>received</option><option>washing</option><option>ready</option></select></label>
+    ${o.status==='cancelled'
+      ? `<p style="font-weight:700;color:#b00020">Cancelled — ${o.cancelReason||'no reason recorded'}${o.cancelledAt?` · ${new Date(o.cancelledAt).toLocaleString()}`:''}</p>`
+      : `<label>Status <select data-act="status"><option>queued</option><option>received</option><option>washing</option><option>ready</option></select></label>
     <label>Actual lbs <input type="number" step="0.1" min="0" data-act="lbs" data-lbs-for="${o.id}" placeholder="Weighed lbs"/></label>
     <button data-act="complete">Weigh &amp; Capture Final Charge</button>
-    <button data-act="cancel" style="background:#b00020">Cancel &amp; Release Hold</button> <span data-act="msg"></span>`;
-    d.querySelector('[data-act="status"]').value=o.status;
-    d.querySelector('[data-act="status"]').onchange=async e=>{ await fetch(`/api/orders/${o.id}/status`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:e.target.value})}); load(); };
-    d.querySelector('[data-act="complete"]').onclick=async()=>{ const lbs=d.querySelector('[data-act="lbs"]').value; const msg=d.querySelector('[data-act="msg"]'); msg.textContent='Capturing...'; const res=await fetch(`/api/orders/${o.id}/complete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({actualPounds:lbs})}); const j=await res.json(); msg.textContent=j.note||j.error||''; if(res.ok) load(); };
-    d.querySelector('[data-act="cancel"]').onclick=async()=>{ if(confirm('Cancel this order and release the card hold?')){ await fetch(`/api/orders/${o.id}/cancel`,{method:'POST'}); load(); } };
-    if(typedLbs[o.id]) d.querySelector('[data-act="lbs"]').value=typedLbs[o.id];
+    <div style="margin-top:12px;border-top:1px solid #e6edf3;padding-top:10px">
+      <strong>Cancel order</strong> <span class="muted">— pick a reason first. Cancelling releases the customer's card hold and emails them.</span><br>
+      <label style="display:block;margin:6px 0"><input type="checkbox" data-act="reason" data-reason-for="${o.id}" value="Rejected"/> <strong>Rejected</strong> — clothing too soiled to wash</label>
+      <label style="display:block;margin:6px 0"><input type="checkbox" data-act="reason" data-reason-for="${o.id}" value="Missed"/> <strong>Missed</strong> — pickup wasn't available at the pickup site</label>
+      <label style="display:block;margin:6px 0"><input type="checkbox" data-act="reason" data-reason-for="${o.id}" value="Customer Request"/> <strong>Customer Request</strong> — customer asked to cancel</label>
+      <button data-act="cancel" style="background:#b00020" disabled>Cancel Order &amp; Release Hold</button> <span data-act="msg"></span>
+    </div>`}`;
+    if(o.status!=='cancelled'){
+      d.querySelector('[data-act="status"]').value=o.status;
+      d.querySelector('[data-act="status"]').onchange=async e=>{ await fetch(`/api/orders/${o.id}/status`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({status:e.target.value})}); load(); };
+      d.querySelector('[data-act="complete"]').onclick=async()=>{ const lbs=d.querySelector('[data-act="lbs"]').value; const msg=d.querySelector('[data-act="msg"]'); msg.textContent='Capturing...'; const res=await fetch(`/api/orders/${o.id}/complete`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({actualPounds:lbs})}); const j=await res.json(); msg.textContent=j.note||j.error||''; if(res.ok) load(); };
+      // Reason checkboxes: only one reason at a time; the Cancel button stays off until one is picked.
+      const reasonBoxes=[...d.querySelectorAll('[data-act="reason"]')];
+      const cancelBtn=d.querySelector('[data-act="cancel"]');
+      reasonBoxes.forEach(cb=>cb.onchange=()=>{ if(cb.checked) reasonBoxes.forEach(x=>{ if(x!==cb) x.checked=false; }); cancelBtn.disabled=!reasonBoxes.some(x=>x.checked); });
+      if(pickedReasons[o.id]){ const cb=reasonBoxes.find(x=>x.value===pickedReasons[o.id]); if(cb){ cb.checked=true; cancelBtn.disabled=false; } }
+      cancelBtn.onclick=async()=>{ const reason=reasonBoxes.find(x=>x.checked)?.value; if(!reason) return; if(!confirm(`Cancel order #${o.id} as "${reason}" and release the card hold?`)) return; const msg=d.querySelector('[data-act="msg"]'); msg.textContent='Cancelling...'; const res=await fetch(`/api/orders/${o.id}/cancel`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}); const j=await res.json(); msg.textContent=res.ok?`Cancelled (${reason}) — hold released.`:(j.error||'Cancel failed'); if(res.ok) load(); };
+      if(typedLbs[o.id]) d.querySelector('[data-act="lbs"]').value=typedLbs[o.id];
+    }
     ordersEl.appendChild(d);
   }
   window.scrollTo(0, prevScrollY);
