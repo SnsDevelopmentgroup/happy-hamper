@@ -7,6 +7,8 @@
  * - POST /api/orders/:id/complete: staff only — enter ACTUAL weight, recalculate, CAPTURE the final amount
  * - POST /api/orders/:id/cancel  : staff only — cancel with a reason (Rejected / Missed / Customer Request), release the card hold, email staff + customer
  * - POST /api/orders/:id/status  : staff only — queued -> washing -> ready -> completed
+ * - POST /api/orders/manual      : staff only — manual order entry: phone (card via Stripe Elements in /admin) or another app like Poplin (no card, paid externally)
+ * - POST /api/orders/:id/notes   : staff only — bag color (pickup), wash cost (during queue), free-form staff note
  *
  * Orders are stored in data/orders.json (simple, zero-setup). For higher volume,
  * swap the read/write helpers for SQLite/Postgres — the rest of the code won't change.
@@ -101,12 +103,27 @@ async function sendSms(toRaw, body){
 const ADD_ONS = ['Bleach','Oxy Clean','Fabric Softener','Vinegar','Scent Beads','Degreaser','Dryer Sheets'];
 function cleanAddOns(list){ return Array.isArray(list) ? [...new Set(list.filter(a=>ADD_ONS.includes(a)))] : []; }
 function cleanInstructions(v){ return String(v||'').trim().slice(0,1000); }
+// Staff notes on an order: bag color (assigned when the bag is picked up) and wash
+// cost (assigned while the order is in the queue) plus a free-form staff note.
+function cleanBagColor(v){ return String(v||'').trim().slice(0,50); }
+function cleanStaffNotes(v){ return String(v||'').trim().slice(0,1000); }
+function cleanWashCost(v){ const n = parseFloat(v); return (isFinite(n) && n >= 0) ? Math.round(n*100)/100 : null; }
 
 async function notifyStaffNewOrder(o){
-  const body = `New Happy Hamper order #${o.id}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email}\nAddress: ${o.customer.address}${o.customer.city ? `, ${o.customer.city}` : ''}${o.customer.state ? `, ${o.customer.state}` : ''}${o.customer.zip ? ` ${o.customer.zip}` : ''}\n\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') + ` ($${(o.amounts.addOns||0).toFixed(2)})` : 'None'}\nSpecial instructions: ${o.specialInstructions || '—'}\nDelivery charge: $${o.amounts.delivery.toFixed(2)}\nPre-authorized total: $${o.amounts.total.toFixed(2)}\nPaymentIntent: ${o.paymentIntentId} (authorized, NOT captured)\n\nOpen the staff queue to update status, enter the actual weight, and capture the final charge.`;
+  const body = `New Happy Hamper order #${o.id}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email}\nAddress: ${o.customer.address}${o.customer.city ? `, ${o.customer.city}` : ''}${o.customer.state ? `, ${o.customer.state}` : ''}${o.customer.zip ? ` ${o.customer.zip}` : ''}\n\nSource: ${o.source || 'website'}\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') + ` ($${(o.amounts.addOns||0).toFixed(2)})` : 'None'}\nSpecial instructions: ${o.specialInstructions || '—'}${o.bagColor ? `\nBag color: ${o.bagColor}` : ''}\nDelivery charge: $${o.amounts.delivery.toFixed(2)}\nPre-authorized total: $${o.amounts.total.toFixed(2)}\nPaymentIntent: ${o.paymentIntentId} (authorized, NOT captured)\n\nOpen the staff queue to update status, enter the actual weight, and capture the final charge.`;
   await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🧺 New order #${o.id} — ${o.customer.firstName} ${o.customer.lastName}`, body);
   await sendMail(o.customer.email, `Happy Hamper — order #${o.id} received`, `Hi ${o.customer.firstName}, thanks for ordering with Happy Hamper!\n\nYour order #${o.id} is in our queue and your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet). The final charge will be based on the actual weight when your laundry arrives. We'll email you when it's ready.\n\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') : 'None'}${o.specialInstructions ? `\nYour special instructions: ${o.specialInstructions}` : ''}\n\n— Happy Hamper`);
   if(o.smsOptIn) await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} received! Your card was pre-authorized for $${o.amounts.total.toFixed(2)} (not charged yet) — the final charge is based on the actual weight. We'll text you when it's ready. Questions? (323) 534-3409. Reply STOP to opt out.`);
+}
+
+// Manual orders from another app (e.g. Poplin) carry no card — the customer already
+// paid (or pays) through that app, so there is no pre-authorization and nothing to
+// capture later. Staff still get the order email, and the customer gets one too if
+// staff entered an email address.
+async function notifyStaffExternalOrder(o){
+  const body = `New Happy Hamper order #${o.id} — from ${o.source}\n\nCustomer: ${o.customer.firstName} ${o.customer.lastName}\nPhone: ${o.customer.phone||'-'}\nEmail: ${o.customer.email||'-'}\nAddress: ${o.customer.address||'-'}${o.customer.city ? `, ${o.customer.city}` : ''}${o.customer.state ? `, ${o.customer.state}` : ''}${o.customer.zip ? ` ${o.customer.zip}` : ''}\n\nSource: ${o.source} (no card on file — paid through ${o.source})\nService: ${o.serviceLabel} — est. ${o.pounds} lb (${o.bags} bag(s) x ${o.lbsPerBag} lb)\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') + ` ($${(o.amounts.addOns||0).toFixed(2)})` : 'None'}\nSpecial instructions: ${o.specialInstructions || '—'}${o.bagColor ? `\nBag color: ${o.bagColor}` : ''}\nOrder total: $${o.amounts.total.toFixed(2)} (settled through ${o.source}, do NOT charge a card)\n\nOpen the staff queue to update status and enter the actual weight when the order is weighed.`;
+  await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🧺 New ${o.source} order #${o.id} — ${o.customer.firstName} ${o.customer.lastName}`, body);
+  if(o.customer.email) await sendMail(o.customer.email, `Happy Hamper — order #${o.id} received`, `Hi ${o.customer.firstName}, thanks for ordering with Happy Hamper!\n\nYour order #${o.id} is in our queue. The total will be based on the actual weight when your laundry arrives — it is settled through ${o.source}, so no card charge comes from us. We'll email you when it's ready.\n\nDetergent: ${o.detergent}\nAdd-ons: ${o.addOns && o.addOns.length ? o.addOns.join(', ') : 'None'}${o.specialInstructions ? `\nYour special instructions: ${o.specialInstructions}` : ''}\n\n— Happy Hamper`);
 }
 
 // ---------- public config (publishable key + contact info only — never secrets) ----------
@@ -161,6 +178,7 @@ app.post('/finalize-order', async (req,res)=>{
     const saved = saveOrder({
       id: Date.now().toString(36).toUpperCase(), createdAt:new Date().toISOString(), status:'queued',
       ...order, amounts, paymentIntentId, authorizedAmount: amounts.total, actualPounds:null, finalAmounts:null,
+      source: order.source || 'website', bagColor: cleanBagColor(order.bagColor), washCost: null, staffNotes: cleanStaffNotes(order.staffNotes),
       stripeCustomerId: pi.customer || null, paymentMethodId: pi.payment_method || null // saved card, for charging a weighed total above the hold
     });
     await notifyStaffNewOrder(saved);
@@ -183,6 +201,55 @@ app.post('/api/staff/logout', (req,res)=>{ req.session.destroy(()=>res.json({ok:
 
 // ---------- staff queue ----------
 app.get('/api/orders', requireStaff, (req,res)=> res.json(readOrders().sort((a,b)=> new Date(b.createdAt)-new Date(a.createdAt))));
+
+// Manual order entry (staff only). Two kinds:
+//  - source 'poplin' (or another app): the customer already paid through that app,
+//    so NO card is entered and nothing is pre-authorized or captured later.
+//  - source 'phone' orders normally go through /create-payment-intent + /finalize-order
+//    from the admin page (Stripe Elements takes the card, same as the public checkout);
+//    this endpoint also accepts them with a paymentIntentId if staff ever need it.
+app.post('/api/orders/manual', requireStaff, async (req,res)=>{
+  try{
+    const { order, source } = req.body||{};
+    const src = String(source||'poplin').trim().toLowerCase();
+    if(!['poplin','other','phone'].includes(src)) return res.status(400).json({ error:"Unknown order source — use 'poplin', 'phone' or 'other'." });
+    if(!order?.customer?.firstName || !order?.customer?.lastName) return res.status(400).json({ error:'Customer first and last name are required.' });
+    const pounds = parseFloat(order.pounds);
+    if(!(pounds>0)) return res.status(400).json({ error:'Enter the estimated weight in lbs (bags x lbs per bag).' });
+    if(order.deliveryCharge && !order.customer.address) return res.status(400).json({ error:'Delivery orders need a street address.' });
+    const amounts = priceOrder({ serviceLabel:order.serviceLabel, pounds, detergentCustomerProvided:!!order.detergentCustomerProvided, deliveryCharge:!!order.deliveryCharge, tip:parseFloat(order.tip)||0, addOns:order.addOns });
+    order.addOns = cleanAddOns(order.addOns);
+    order.specialInstructions = cleanInstructions(order.specialInstructions);
+    if(order.customer){ for(const k of ['city','state','zip']) order.customer[k] = String(order.customer[k]||'').trim().slice(0,100); }
+    const saved = saveOrder({
+      id: Date.now().toString(36).toUpperCase(), createdAt:new Date().toISOString(), status:'queued',
+      ...order, pounds, amounts, source:src,
+      paymentIntentId: null, authorizedAmount: 0, paymentStatus:'external',
+      actualPounds:null, finalAmounts:null, stripeCustomerId:null, paymentMethodId:null,
+      bagColor: cleanBagColor(order.bagColor), washCost: null, staffNotes: cleanStaffNotes(order.staffNotes),
+      smsOptIn:false
+    });
+    await notifyStaffExternalOrder(saved);
+    res.json({ ok:true, orderId:saved.id, message:`Manual ${src} order queued — no card was charged.` });
+  }catch(e){ console.error(e); res.status(500).json({ error:e.message }); }
+});
+
+// Staff notes on an order: bag color (pickup), wash cost (during queue), free-form note.
+// Any of the three may be sent; omitted fields are left unchanged. Sending an empty
+// string clears bag color / staff notes; wash cost can only be set to a number >= 0.
+app.post('/api/orders/:id/notes', requireStaff, (req,res)=>{
+  const o = readOrders().find(x=>x.id===req.params.id); if(!o) return res.status(404).json({ error:'Order not found.' });
+  const patch = {};
+  if(req.body.bagColor !== undefined) patch.bagColor = cleanBagColor(req.body.bagColor);
+  if(req.body.staffNotes !== undefined) patch.staffNotes = cleanStaffNotes(req.body.staffNotes);
+  if(req.body.washCost !== undefined && req.body.washCost !== '' && req.body.washCost !== null){
+    const w = cleanWashCost(req.body.washCost);
+    if(w === null) return res.status(400).json({ error:'Wash cost must be a number, $0 or more.' });
+    patch.washCost = w;
+  }
+  if(!Object.keys(patch).length) return res.status(400).json({ error:'Nothing to save — send bagColor, washCost or staffNotes.' });
+  res.json(updateOrder(o.id, patch));
+});
 app.post('/api/orders/:id/status', requireStaff, (req,res)=>{
   const allowed=['queued','received','washing','ready','completed','cancelled'];
   if(!allowed.includes(req.body.status)) return res.status(400).json({ error:'Invalid status.' });
@@ -193,16 +260,20 @@ app.post('/api/orders/:id/status', requireStaff, (req,res)=>{
 // Final charge: staff enters the ACTUAL weight after the order is weighed
 app.post('/api/orders/:id/complete', requireStaff, async (req,res)=>{
   try{
-    if(!stripe) return res.status(500).json({ error:'Stripe is not configured.' });
     const o = readOrders().find(x=>x.id===req.params.id); if(!o) return res.status(404).json({ error:'Order not found.' });
     if(o.status==='completed') return res.status(400).json({ error:'Order already completed/charged.' });
+    // External orders (Poplin etc.) have no card on file — Stripe is not needed at all.
+    if(o.paymentIntentId && !stripe) return res.status(500).json({ error:'Stripe is not configured.' });
     const actualPounds = parseFloat(req.body.actualPounds);
     if(!(actualPounds>0)) return res.status(400).json({ error:'Enter the actual weight in lbs.' });
     const finalAmounts = priceOrder({ serviceLabel:o.serviceLabel, pounds:actualPounds, detergentCustomerProvided:o.detergentCustomerProvided, deliveryCharge:o.deliveryCharge, tip:o.tip, addOns:o.addOns });
-    const finalC = cents(finalAmounts.total), authC = cents(o.authorizedAmount);
+    const finalC = cents(finalAmounts.total), authC = cents(o.authorizedAmount||0);
 
     let note=''; let balanceDue=0;
-    if(finalC <= authC){
+    if(!o.paymentIntentId){
+      // Paid through another app (Poplin etc.) — weigh it, mark it done, charge nothing.
+      note = `Order total $${finalAmounts.total.toFixed(2)} — settled through ${o.source||'external app'}, no card was charged.`;
+    } else if(finalC <= authC){
       // Normal case: capture the (lower or equal) final amount, the rest of the hold is released automatically
       await stripe.paymentIntents.capture(o.paymentIntentId, { amount_to_capture: finalC });
       note = `Captured $${finalAmounts.total.toFixed(2)} of the $${o.authorizedAmount.toFixed(2)} authorization. The remaining hold was released.`;
@@ -235,7 +306,11 @@ app.post('/api/orders/:id/complete', requireStaff, async (req,res)=>{
       }
     }
     const updated = updateOrder(o.id, { status:'completed', actualPounds, finalAmounts, completedAt:new Date().toISOString(), captureNote:note, balanceDue });
-    await sendMail(o.customer.email, `Happy Hamper — order #${o.id} ready`, `Hi ${o.customer.firstName}, your laundry is washed, folded and ready!\n\nActual weight: ${actualPounds} lb\nFinal charge: $${finalAmounts.total.toFixed(2)}${balanceDue>0 ? `\nOf that total, $${balanceDue.toFixed(2)} is still outstanding — we'll contact you about it.` : ''}\n\nThanks for using Happy Hamper!`);
+    if(o.paymentIntentId){
+      await sendMail(o.customer.email, `Happy Hamper — order #${o.id} ready`, `Hi ${o.customer.firstName}, your laundry is washed, folded and ready!\n\nActual weight: ${actualPounds} lb\nFinal charge: $${finalAmounts.total.toFixed(2)}${balanceDue>0 ? `\nOf that total, $${balanceDue.toFixed(2)} is still outstanding — we'll contact you about it.` : ''}\n\nThanks for using Happy Hamper!`);
+    } else if(o.customer.email){
+      await sendMail(o.customer.email, `Happy Hamper — order #${o.id} ready`, `Hi ${o.customer.firstName}, your laundry is washed, folded and ready!\n\nActual weight: ${actualPounds} lb\nOrder total: $${finalAmounts.total.toFixed(2)} — already settled through ${o.source||'the app you booked with'}, so no card charge comes from us.\n\nThanks for using Happy Hamper!`);
+    }
     if(o.smsOptIn) await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} is ready! Actual weight ${actualPounds} lb — final charge $${finalAmounts.total.toFixed(2)}.${balanceDue>0 ? ` $${balanceDue.toFixed(2)} of that is still outstanding — we'll contact you about it.` : ''} Thanks for using Happy Hamper! Reply STOP to opt out.`);
     res.json({ ok:true, order:updated, note });
   }catch(e){ console.error(e); res.status(500).json({ error:e.message }); }
@@ -263,8 +338,14 @@ app.post('/api/orders/:id/cancel', requireStaff, async (req,res)=>{
     }
     const updated = updateOrder(o.id,{ status:'cancelled', cancelReason:reason, cancelledAt:new Date().toISOString() });
     const why = CANCEL_REASON_NOTES[reason];
-    await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🚫 Order #${o.id} cancelled — ${reason}`, `Order #${o.id} (${o.customer.firstName} ${o.customer.lastName}, ${o.serviceLabel}, est. ${o.pounds} lb, pre-authorized $${o.amounts.total.toFixed(2)}) was cancelled.\nReason: ${reason}\nCard hold: ${holdReleased ? 'released — customer was NOT charged.' : 'could not be confirmed released from here — check Stripe if the hold was already captured.'}`);
-    await sendMail(o.customer.email, `Happy Hamper — order #${o.id} cancelled`, `Hi ${o.customer.firstName}, your Happy Hamper order #${o.id} has been cancelled because ${why}.\n\n${holdReleased ? 'Your card was only pre-authorized, so the hold has been released and you were not charged.' : 'If your card was pre-authorized, the hold will be released and you will not be charged.'}\n\nQuestions? Call (323) 534-3409.\n\n— Happy Hamper`);
+    const holdLine = !o.paymentIntentId
+      ? `No card hold existed — this order was paid through ${o.source||'an external app'}, so nothing to release.`
+      : `Card hold: ${holdReleased ? 'released — customer was NOT charged.' : 'could not be confirmed released from here — check Stripe if the hold was already captured.'}`;
+    const customerHoldLine = !o.paymentIntentId
+      ? `Your payment was through ${o.source||'the app you booked with'}, so no card charge comes from us.`
+      : (holdReleased ? 'Your card was only pre-authorized, so the hold has been released and you were not charged.' : 'If your card was pre-authorized, the hold will be released and you will not be charged.');
+    await sendMail(process.env.STAFF_NOTIFY_EMAIL || 'happyhamperLA@gmail.com', `🚫 Order #${o.id} cancelled — ${reason}`, `Order #${o.id} (${o.customer.firstName} ${o.customer.lastName}, ${o.serviceLabel}, est. ${o.pounds} lb, ${o.paymentIntentId ? `pre-authorized $${o.amounts.total.toFixed(2)}` : `total $${o.amounts.total.toFixed(2)} via ${o.source||'external app'}`}) was cancelled.\nReason: ${reason}\n${holdLine}`);
+    if(o.customer.email) await sendMail(o.customer.email, `Happy Hamper — order #${o.id} cancelled`, `Hi ${o.customer.firstName}, your Happy Hamper order #${o.id} has been cancelled because ${why}.\n\n${customerHoldLine}\n\nQuestions? Call (323) 534-3409.\n\n— Happy Hamper`);
     if(o.smsOptIn) await sendSms(o.customer.phone, `Happy Hamper: Order #${o.id} was cancelled (${reason}). ${holdReleased ? 'Your card hold was released — you were not charged.' : 'Your card hold will be released — you will not be charged.'} Questions? (323) 534-3409. Reply STOP to opt out.`);
     res.json({ ok:true, order:updated, holdReleased });
   }catch(e){ console.error(e); res.status(500).json({ error:e.message }); }
