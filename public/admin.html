@@ -21,8 +21,53 @@
     <p class="muted" style="margin:4px 0">Pickup route = delivery orders still <em>queued/received</em> (laundry to collect). Delivery route = delivery orders marked <em>ready</em> (clean laundry to return).</p>
     <div id="routePanel"></div>
   </div>
+  <div class="card">
+    <strong>📝 New manual order</strong>
+    <p class="muted" style="margin:6px 0">Enter an order that came in by phone or from another app — it goes straight into the queue below.</p>
+    <div>
+      <label style="display:inline-block;margin-right:14px"><input type="radio" name="mSource" value="phone" checked/> 📞 Phone — take the card now</label>
+      <label style="display:inline-block"><input type="radio" name="mSource" value="poplin"/> 📲 Poplin / other app — no card, already paid there</label>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px"><input id="mFirstName" placeholder="First name" style="flex:1"/><input id="mLastName" placeholder="Last name" style="flex:1"/></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><input id="mPhone" placeholder="Phone" style="flex:1"/><input id="mEmail" type="email" placeholder="Email" style="flex:1"/></div>
+    <input id="mAddress" placeholder="Street address" style="width:100%;margin-top:8px"/>
+    <div style="display:flex;gap:8px;margin-top:8px"><input id="mCity" placeholder="City" style="flex:1"/><input id="mState" placeholder="State" style="flex:.55"/><input id="mZip" placeholder="ZIP" style="flex:.75"/></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <label style="flex:1">Service speed<br><select id="mService" style="width:100%"><option value="48hr">48 hour — $1.40 / lb</option><option value="24hr">24 hour — $1.80 / lb</option><option value="SameDay">Same day — $2.50 / lb</option></select></label>
+      <label>Bags<br><input id="mBags" type="number" min="1" value="1" style="width:100%"/></label>
+      <label>Lbs / bag<br><input id="mLbsPerBag" type="number" min="1" value="10" style="width:100%"/></label>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <label style="flex:1">Detergent<br><select id="mDetergent" style="width:100%"><option value="Tide" selected>Tide (+$0.10 / lb)</option><option value="Arm &amp; Hammer">Arm &amp; Hammer (+$0.10 / lb)</option><option value="Gain">Gain (+$0.10 / lb)</option><option value="Hypoallergenic">Hypoallergenic (+$0.10 / lb)</option><option value="__provided">Customer provided (no charge)</option></select></label>
+      <label style="flex:1">Bag color <span class="muted">(set on pickup)</span><br><input id="mBagColor" placeholder="e.g. Blue" style="width:100%"/></label>
+    </div>
+    <div style="margin-top:8px"><strong>Add-ons</strong> <span class="muted">(+$0.10 / lb each)</span><br>
+      <label style="display:inline-block;margin:4px 10px 0 0"><input type="checkbox" class="mAddonChk" value="Bleach"/> Bleach</label>
+      <label style="display:inline-block;margin:4px 10px 0 0"><input type="checkbox" class="mAddonChk" value="Oxy Clean"/> Oxy Clean</label>
+      <label style="display:inline-block;margin:4px 10px 0 0"><input type="checkbox" class="mAddonChk" value="Fabric Softener"/> Fabric Softener</label>
+      <label style="display:inline-block;margin:4px 10px 0 0"><input type="checkbox" class="mAddonChk" value="Vinegar"/> Vinegar</label>
+      <label style="display:inline-block;margin:4px 10px 0 0"><input type="checkbox" class="mAddonChk" value="Scent Beads"/> Scent Beads</label>
+      <label style="display:inline-block;margin:4px 10px 0 0"><input type="checkbox" class="mAddonChk" value="Degreaser"/> Degreaser</label>
+      <label style="display:inline-block;margin:4px 10px 0 0"><input type="checkbox" class="mAddonChk" value="Dryer Sheets"/> Dryer Sheets</label>
+    </div>
+    <label style="display:block;margin-top:8px">Special instructions<textarea id="mSpecialInstructions" rows="2" style="width:100%" placeholder="Wash instructions, special requests…"></textarea></label>
+    <div style="margin-top:8px">
+      <label style="display:inline-block;margin-right:14px"><input type="radio" name="mDelivery" value="0" checked/> Drop-off (free)</label>
+      <label style="display:inline-block"><input type="radio" name="mDelivery" value="7"/> Delivery (+$7)</label>
+      <label style="display:inline-block;margin-left:14px">Tip $<input id="mTip" type="number" min="0" step="0.01" value="0" style="width:80px"/></label>
+    </div>
+    <p id="mEstimate" class="muted" style="margin:8px 0"></p>
+    <div id="mCardWrap" style="margin-top:8px">
+      <label>Card — type the customer's card here (Stripe handles it securely; the number never touches our server)</label>
+      <div id="m-card-element" style="padding:12px;border:1px solid #ccc;border-radius:8px;background:#fff"></div>
+      <div id="m-card-errors" style="color:#b00020;font-weight:700"></div>
+      <label style="display:flex;gap:8px;align-items:flex-start;font-size:.88rem;margin-top:8px"><input id="mSmsOptIn" type="checkbox" style="margin-top:3px"/><span><strong>Text them order updates.</strong> Only check this if the customer agreed on the phone — texts come from S&amp;S Development Group (doing business as Happy Hamper), about 2 per order, reply STOP to opt out.</span></label>
+    </div>
+    <p style="margin:12px 0 4px"><button id="mSubmit">Authorize Card &amp; Create Order</button> <span id="mMsg" style="font-weight:700"></span></p>
+  </div>
   <div id="orders"></div>
 </div>
+<script src="https://js.stripe.com/v3/"></script>
 <script>
 loginBtn.onclick=async()=>{ const r=await fetch('/api/staff/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:pw.value})}); if(r.ok){login.style.display='none';app.style.display='block';load();} else loginErr.textContent=(await r.json()).error||'Login failed'; };
 logout.onclick=async()=>{ await fetch('/api/staff/logout',{method:'POST'}); location.reload(); };
@@ -38,24 +83,38 @@ async function load(){
   // Same idea for a picked cancel reason — don't lose the selection on a re-render.
   const pickedReasons={};
   document.querySelectorAll('#orders [data-reason-for]').forEach(cb=>{ if(cb.checked) pickedReasons[cb.getAttribute('data-reason-for')]=cb.value; });
+  // And for half-typed order notes (bag color / wash cost / staff note) — same wipe problem.
+  const typedNotes={};
+  document.querySelectorAll('#orders [data-notes-for]').forEach(el=>{ if(el.value) (typedNotes[el.getAttribute('data-notes-for')] ||= {})[el.getAttribute('data-notes-field')]=el.value; });
   const prevScrollY=window.scrollY||0;
   ordersEl = document.getElementById('orders');
   ordersEl.innerHTML = orders.length ? '' : '<p class="muted">No orders yet.</p>';
   for(const o of orders){
     const d=document.createElement('div'); d.className='card';
-    d.innerHTML=`<div><span class="pill">${o.status}</span> <strong>#${o.id}</strong> — ${o.customer.firstName} ${o.customer.lastName} · ${o.customer.phone||''} · ${o.customer.email}</div>
-    <p class="muted">${new Date(o.createdAt).toLocaleString()} · ${o.serviceLabel} · est. ${o.pounds} lb · ${o.detergent} · Pre-authorized: <strong>$${o.amounts.total.toFixed(2)}</strong> (PI: ${o.paymentIntentId})<br>Address: ${o.customer.address}${o.customer.city?`, ${o.customer.city}`:''}${o.customer.state?`, ${o.customer.state}`:''}${o.customer.zip?` ${o.customer.zip}`:''}${o.addOns&&o.addOns.length?`<br>Add-ons: <strong>${o.addOns.join(', ')}</strong>`:''}${o.specialInstructions?`<br>📝 Special instructions: <strong>${o.specialInstructions}</strong>`:''}${o.actualPounds?`<br>Actual: ${o.actualPounds} lb — Final: $${o.finalAmounts.total.toFixed(2)}<br>${o.captureNote||''}`:''}</p>
+    const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const payLine = o.paymentIntentId
+      ? `Pre-authorized: <strong>$${o.amounts.total.toFixed(2)}</strong> (PI: ${o.paymentIntentId})`
+      : `Paid via <strong>${esc(o.source||'external app')}</strong> — total $${o.amounts.total.toFixed(2)} (no card on file)`;
+    d.innerHTML=`<div><span class="pill">${o.status}</span>${o.source&&o.source!=='website'?` <span class="pill">📲 ${esc(o.source)}</span>`:''} <strong>#${o.id}</strong> — ${o.customer.firstName} ${o.customer.lastName} · ${o.customer.phone||''} · ${o.customer.email||''}</div>
+    <p class="muted">${new Date(o.createdAt).toLocaleString()} · ${o.serviceLabel} · est. ${o.pounds} lb · ${o.detergent} · ${payLine}<br>Address: ${o.customer.address||'—'}${o.customer.city?`, ${o.customer.city}`:''}${o.customer.state?`, ${o.customer.state}`:''}${o.customer.zip?` ${o.customer.zip}`:''}${o.addOns&&o.addOns.length?`<br>Add-ons: <strong>${o.addOns.join(', ')}</strong>`:''}${o.specialInstructions?`<br>📝 Special instructions: <strong>${esc(o.specialInstructions)}</strong>`:''}${o.bagColor?`<br>🎒 Bag color: <strong>${esc(o.bagColor)}</strong>`:''}${o.washCost!=null?`<br>🧺 Wash cost: <strong>$${Number(o.washCost).toFixed(2)}</strong>`:''}${o.staffNotes?`<br>🗒️ Staff note: <strong>${esc(o.staffNotes)}</strong>`:''}${o.actualPounds?`<br>Actual: ${o.actualPounds} lb — Final: $${o.finalAmounts.total.toFixed(2)}<br>${o.captureNote||''}`:''}</p>
     ${o.status==='cancelled'
       ? `<p style="font-weight:700;color:#b00020">Cancelled — ${o.cancelReason||'no reason recorded'}${o.cancelledAt?` · ${new Date(o.cancelledAt).toLocaleString()}`:''}</p>`
       : `<label>Status <select data-act="status"><option>queued</option><option>received</option><option>washing</option><option>ready</option></select></label>
     <label>Actual lbs <input type="number" step="0.1" min="0" data-act="lbs" data-lbs-for="${o.id}" placeholder="Weighed lbs"/></label>
-    <button data-act="complete">Weigh &amp; Capture Final Charge</button>
+    <button data-act="complete">${o.paymentIntentId ? 'Weigh &amp; Capture Final Charge' : 'Weigh &amp; Mark Complete'}</button>
     <div style="margin-top:12px;border-top:1px solid #e6edf3;padding-top:10px">
-      <strong>Cancel order</strong> <span class="muted">— pick a reason first. Cancelling releases the customer's card hold and emails them.</span><br>
+      <strong>Order notes</strong> <span class="muted">— bag color is set on pickup, wash cost while the order is in the queue.</span><br>
+      <label style="display:inline-block;margin:6px 12px 0 0">🎒 Bag color <input type="text" data-act="note" data-notes-for="${o.id}" data-notes-field="bagColor" placeholder="e.g. Blue" value="${esc(o.bagColor||'')}" style="width:110px"/></label>
+      <label style="display:inline-block;margin:6px 12px 0 0">🧺 Wash cost $<input type="number" step="0.01" min="0" data-act="note" data-notes-for="${o.id}" data-notes-field="washCost" placeholder="0.00" value="${o.washCost!=null?o.washCost:''}" style="width:90px"/></label><br>
+      <label style="display:block;margin:6px 0">🗒️ Staff note <input type="text" data-act="note" data-notes-for="${o.id}" data-notes-field="staffNotes" placeholder="Anything the next person on this order should know…" value="${esc(o.staffNotes||'')}" style="width:min(430px,90%)"/></label>
+      <button data-act="saveNotes" style="background:#0b2a4a">Save Notes</button> <span data-act="notesMsg"></span>
+    </div>
+    <div style="margin-top:12px;border-top:1px solid #e6edf3;padding-top:10px">
+      <strong>Cancel order</strong> <span class="muted">— pick a reason first. ${o.paymentIntentId ? "Cancelling releases the customer's card hold and emails them." : 'Cancelling emails the customer. No card hold exists for this order.'}</span><br>
       <label style="display:block;margin:6px 0"><input type="checkbox" data-act="reason" data-reason-for="${o.id}" value="Rejected"/> <strong>Rejected</strong> — clothing too soiled to wash</label>
       <label style="display:block;margin:6px 0"><input type="checkbox" data-act="reason" data-reason-for="${o.id}" value="Missed"/> <strong>Missed</strong> — pickup wasn't available at the pickup site</label>
       <label style="display:block;margin:6px 0"><input type="checkbox" data-act="reason" data-reason-for="${o.id}" value="Customer Request"/> <strong>Customer Request</strong> — customer asked to cancel</label>
-      <button data-act="cancel" style="background:#b00020" disabled>Cancel Order &amp; Release Hold</button> <span data-act="msg"></span>
+      <button data-act="cancel" style="background:#b00020" disabled>Cancel Order${o.paymentIntentId?' &amp; Release Hold':''}</button> <span data-act="msg"></span>
     </div>`}`;
     if(o.status!=='cancelled'){
       d.querySelector('[data-act="status"]').value=o.status;
@@ -66,7 +125,16 @@ async function load(){
       const cancelBtn=d.querySelector('[data-act="cancel"]');
       reasonBoxes.forEach(cb=>cb.onchange=()=>{ if(cb.checked) reasonBoxes.forEach(x=>{ if(x!==cb) x.checked=false; }); cancelBtn.disabled=!reasonBoxes.some(x=>x.checked); });
       if(pickedReasons[o.id]){ const cb=reasonBoxes.find(x=>x.value===pickedReasons[o.id]); if(cb){ cb.checked=true; cancelBtn.disabled=false; } }
-      cancelBtn.onclick=async()=>{ const reason=reasonBoxes.find(x=>x.checked)?.value; if(!reason) return; if(!confirm(`Cancel order #${o.id} as "${reason}" and release the card hold?`)) return; const msg=d.querySelector('[data-act="msg"]'); msg.textContent='Cancelling...'; const res=await fetch(`/api/orders/${o.id}/cancel`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}); const j=await res.json(); msg.textContent=res.ok?`Cancelled (${reason}) — hold released.`:(j.error||'Cancel failed'); if(res.ok) load(); };
+      cancelBtn.onclick=async()=>{ const reason=reasonBoxes.find(x=>x.checked)?.value; if(!reason) return; if(!confirm(`Cancel order #${o.id} as "${reason}"${o.paymentIntentId?' and release the card hold':''}?`)) return; const msg=d.querySelector('[data-act="msg"]'); msg.textContent='Cancelling...'; const res=await fetch(`/api/orders/${o.id}/cancel`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})}); const j=await res.json(); msg.textContent=res.ok?`Cancelled (${reason})${o.paymentIntentId?' — hold released.':'.'}`:(j.error||'Cancel failed'); if(res.ok) load(); };
+      // Order notes: bag color (pickup), wash cost (in queue), staff note — saved together.
+      if(typedNotes[o.id]){ for(const [field,val] of Object.entries(typedNotes[o.id])){ const inp=d.querySelector(`[data-notes-field="${field}"]`); if(inp) inp.value=val; } }
+      d.querySelector('[data-act="saveNotes"]').onclick=async()=>{
+        const msg=d.querySelector('[data-act="notesMsg"]'); msg.textContent='Saving…';
+        const body={};
+        d.querySelectorAll('[data-act="note"]').forEach(inp=>{ body[inp.getAttribute('data-notes-field')]=inp.value; });
+        const res=await fetch(`/api/orders/${o.id}/notes`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+        const j=await res.json(); msg.textContent=res.ok?'✅ Notes saved.':(j.error||'Save failed'); if(res.ok) load();
+      };
       if(typedLbs[o.id]) d.querySelector('[data-act="lbs"]').value=typedLbs[o.id];
     }
     ordersEl.appendChild(d);
@@ -125,4 +193,102 @@ async function buildRoute(kind){
 }
 document.getElementById('pickupRouteBtn').onclick=()=>buildRoute('pickup');
 document.getElementById('deliveryRouteBtn').onclick=()=>buildRoute('delivery');
+
+// ---------- manual order entry (phone + Poplin) ----------
+// Phone orders: the card is typed into a Stripe Element and pre-authorized exactly
+// like the public checkout — the number goes straight to Stripe, never to our server.
+// Poplin / other-app orders: no card at all, the order is queued as paid externally.
+let mStripe=null, mCard=null, mCardMounted=false;
+async function initManualStripe(){
+  if(mStripe || typeof Stripe==='undefined') return;
+  const cfg=await (await fetch('/api/config')).json();
+  if(!cfg.stripePublishableKey){ document.getElementById('m-card-errors').textContent='Payments are not configured (missing Stripe publishable key on the server).'; return; }
+  mStripe=Stripe(cfg.stripePublishableKey);
+  mCard=mStripe.elements().create('card',{style:{base:{fontSize:'16px'}}});
+  mCard.mount('#m-card-element');
+  mCard.on('change', e=>{ document.getElementById('m-card-errors').textContent = e.error ? e.error.message : ''; });
+  mCardMounted=true;
+}
+function mSource(){ return (document.querySelector('input[name="mSource"]:checked')||{}).value || 'phone'; }
+function mSyncSourceUI(){
+  const phone = mSource()==='phone';
+  document.getElementById('mCardWrap').style.display = phone ? 'block' : 'none';
+  document.getElementById('mSubmit').textContent = phone ? 'Authorize Card & Create Order' : 'Create Poplin Order (No Card)';
+  if(phone) initManualStripe();
+  mRenderEstimate();
+}
+document.querySelectorAll('input[name="mSource"]').forEach(r=>r.addEventListener('change', mSyncSourceUI));
+const M_PRICES={'48hr':1.40,'24hr':1.80,'SameDay':2.50};
+function mGetForm(){
+  const svc=document.getElementById('mService');
+  const det=document.getElementById('mDetergent');
+  const provided = det.value==='__provided';
+  let delivery=0; document.querySelectorAll('input[name="mDelivery"]').forEach(r=>{ if(r.checked) delivery=parseFloat(r.value); });
+  const bags=Math.max(1,parseInt(document.getElementById('mBags').value||1));
+  const lbsPerBag=Math.max(1,parseFloat(document.getElementById('mLbsPerBag').value||10));
+  return { serviceLabel:svc.value, servicePricePerLb:M_PRICES[svc.value], bags, lbsPerBag, pounds:bags*lbsPerBag,
+    detergent: provided ? 'Customer provided' : det.value, detergentCustomerProvided:provided,
+    addOns:[...document.querySelectorAll('.mAddonChk:checked')].map(c=>c.value),
+    specialInstructions:document.getElementById('mSpecialInstructions').value.trim(),
+    deliveryCharge:delivery, tip:parseFloat(document.getElementById('mTip').value||0)||0,
+    bagColor:document.getElementById('mBagColor').value.trim(),
+    smsOptIn:document.getElementById('mSmsOptIn').checked,
+    customer:{ firstName:document.getElementById('mFirstName').value.trim(), lastName:document.getElementById('mLastName').value.trim(),
+      address:document.getElementById('mAddress').value.trim(), city:document.getElementById('mCity').value.trim(),
+      state:document.getElementById('mState').value.trim(), zip:document.getElementById('mZip').value.trim(),
+      phone:document.getElementById('mPhone').value.trim(), email:document.getElementById('mEmail').value.trim() } };
+}
+function mRenderEstimate(){
+  const s=mGetForm();
+  const service=s.servicePricePerLb*s.pounds;
+  const detergent=s.detergentCustomerProvided?0:0.10*s.pounds;
+  const addOns=0.10*s.addOns.length*s.pounds;
+  let subtotal=service+detergent+addOns+s.deliveryCharge;
+  const minApplied=subtotal<39; if(minApplied) subtotal=39;
+  document.getElementById('mEstimate').textContent=`Estimated total: $${(subtotal+s.tip).toFixed(2)} (${s.pounds} lb · ${s.serviceLabel}${minApplied?' · $39 minimum applied':''}${s.tip?` · includes $${s.tip.toFixed(2)} tip`:''}) — the server recalculates this exactly before charging.`;
+}
+['mService','mBags','mLbsPerBag','mDetergent','mTip'].forEach(id=>{ document.getElementById(id).addEventListener('input',mRenderEstimate); document.getElementById(id).addEventListener('change',mRenderEstimate); });
+document.querySelectorAll('.mAddonChk').forEach(c=>c.addEventListener('change',mRenderEstimate));
+document.querySelectorAll('input[name="mDelivery"]').forEach(r=>r.addEventListener('change',mRenderEstimate));
+function mClearForm(){
+  ['mFirstName','mLastName','mPhone','mEmail','mAddress','mCity','mState','mZip','mBagColor','mSpecialInstructions'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('mBags').value=1; document.getElementById('mLbsPerBag').value=10; document.getElementById('mTip').value=0;
+  document.getElementById('mSmsOptIn').checked=false;
+  document.querySelectorAll('.mAddonChk').forEach(c=>c.checked=false);
+  if(mCard) mCard.clear();
+  mRenderEstimate();
+}
+document.getElementById('mSubmit').onclick=async()=>{
+  const msg=document.getElementById('mMsg'); msg.style.color=''; msg.textContent='Working…';
+  const btn=document.getElementById('mSubmit'); btn.disabled=true;
+  try{
+    const src=mSource();
+    const f=mGetForm();
+    if(!f.customer.firstName||!f.customer.lastName){ msg.textContent='First and last name are required.'; return; }
+    if(src==='phone'){
+      if(!f.customer.email){ msg.textContent='Email is required for a phone order — Stripe needs it for the customer record.'; return; }
+      if(!f.customer.address||!f.customer.city||!f.customer.state||!f.customer.zip){ msg.textContent='Street address, city, state and ZIP are required.'; return; }
+      if(!mStripe || !mCardMounted){ msg.textContent='Card entry is not ready yet — wait a second and try again.'; return; }
+    } else if(f.deliveryCharge && !f.customer.address){ msg.textContent='Delivery orders need a street address.'; return; }
+    const order={ serviceLabel:f.serviceLabel, servicePricePerLb:f.servicePricePerLb, bags:f.bags, lbsPerBag:f.lbsPerBag, pounds:f.pounds,
+      detergent:f.detergent, detergentCustomerProvided:f.detergentCustomerProvided, addOns:f.addOns, specialInstructions:f.specialInstructions,
+      deliveryCharge:f.deliveryCharge, tip:f.tip, bagColor:f.bagColor, smsOptIn:f.smsOptIn, customer:f.customer, source:src };
+    if(src==='phone'){
+      const piResp=await (await fetch('/create-payment-intent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order})})).json();
+      if(!piResp.clientSecret) throw new Error(piResp.error||'No client secret returned');
+      const confirm=await mStripe.confirmCardPayment(piResp.clientSecret,{ payment_method:{ card:mCard, billing_details:{ name:`${f.customer.firstName} ${f.customer.lastName}`, email:f.customer.email, address:{line1:f.customer.address, city:f.customer.city, state:f.customer.state, postal_code:f.customer.zip, country:'US'} } } });
+      if(confirm.error){ msg.textContent='Payment error: '+confirm.error.message; return; }
+      const fin=await (await fetch('/finalize-order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order,paymentIntentId:confirm.paymentIntent.id})})).json();
+      if(fin.error){ msg.textContent=fin.error; return; }
+      msg.style.color='#006400'; msg.textContent=`✅ Phone order #${fin.orderId} created — card pre-authorized $${piResp.amounts.total.toFixed(2)}.`;
+    } else {
+      const r=await (await fetch('/api/orders/manual',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({order, source:src})})).json();
+      if(r.error){ msg.textContent=r.error; return; }
+      msg.style.color='#006400'; msg.textContent=`✅ ${src==='poplin'?'Poplin':'External'} order #${r.orderId} created — no card charged.`;
+    }
+    mClearForm(); load();
+  }catch(e){ msg.textContent='Error: '+e.message; }
+  finally{ btn.disabled=false; }
+};
+mSyncSourceUI();
 </script></body></html>
